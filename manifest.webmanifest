@@ -1,0 +1,17 @@
+{
+  "name": "오늘의 신문 — 어린이 종합 일간지",
+  "short_name": "오늘의 신문",
+  "description": "여섯 살 눈높이로 다시 쓴 실제 뉴스 7편과 1분 퀴즈",
+  "lang": "ko",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#F7F3EA",
+  "theme_color": "#F7F3EA",
+  "icons": [
+    { "src": "icon-32.png", "sizes": "32x32", "type": "image/png" },
+    { "src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

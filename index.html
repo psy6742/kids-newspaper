@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1180, initial-scale=1">
+<title>오늘의 신문 — 어린이 종합 일간지</title>
+<meta name="description" content="여섯 살 눈높이로 다시 쓴 실제 뉴스 7편과 1분 퀴즈. 읽은 기록이 쌓이는 어린이 시사 신문.">
+<meta name="theme-color" content="#F7F3EA">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="오늘의 신문">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<!-- ══════════════ 1면 ══════════════ -->
+<div class="paper" id="paper">
+  <div class="topline">
+    <span class="left" id="topPaper">어린이 종합 일간지</span>
+    <span class="mid" id="topDate">2026년 12월 7일 월요일</span>
+    <span class="right" id="topIssue">제 2026-341호</span>
+  </div>
+  <div class="rule-double"></div>
+  <header class="masthead">
+    <span class="orn l"></span>
+    <h1>오늘의 신문</h1>
+    <span class="orn r"></span>
+  </header>
+
+  <div class="weather">
+    <div class="now">
+      <span id="wIcon">🌧</span><span id="wText">비 10°/12°</span>
+      <span class="sep">·</span><span class="dust">미세먼지 <b id="wDust">좋음</b></span>
+    </div>
+    <div class="greet" id="wGreet"></div>
+    <div class="count" id="wCount">기사 7편 · 사진·단신 3건</div>
+  </div>
+
+  <nav class="filters" id="filters" aria-label="분야 필터"></nav>
+
+  <section class="lead" id="lead" aria-label="오늘의 미션 기사"></section>
+
+  <section class="grid" id="grid" aria-label="오늘의 기사"></section>
+
+  <footer class="briefs" id="briefs" aria-label="짧은 소식"></footer>
+</div>
+
+<!-- ══════════════ 기사 읽기 ══════════════ -->
+<section class="article-view" id="articleView" hidden aria-label="기사 읽기">
+  <div class="readbar">
+    <div class="crumb">
+      <b><span id="crEm">🎯</span> <span id="crMission">오늘의 미션 기사</span></b>
+      <span class="sl">·</span>
+      <span>기사 읽기</span>
+      <span class="sl">·</span>
+      <span class="fld" id="crField"><span></span></span>
+    </div>
+    <div class="right">
+      <button class="btn-line" id="btnPrint" type="button"><span class="em">🖨️</span> 인쇄하기</button>
+      <button class="btn-line" id="btnScrapArt" type="button"><span class="em">📌</span> 스크랩</button>
+      <button class="close" id="btnCloseArt" type="button" aria-label="기사 닫기">✕</button>
+    </div>
+    <div class="progress" id="readProgress"></div>
+  </div>
+
+  <div class="read-body">
+    <div class="read-main" id="readMain">
+      <header class="read-head">
+        <div class="kicker" id="rKicker"></div>
+        <h1 class="read-title" id="rTitle"></h1>
+        <p class="read-dek" id="rDek"></p>
+        <div class="read-meta" id="rMeta"></div>
+      </header>
+      <div class="prose" id="rBody"></div>
+    </div>
+
+    <aside class="read-side" id="readSide">
+      <div class="side-box">
+        <div class="side-title"><span class="em">💡</span> 왜 그럴까?</div>
+        <p class="side-text" id="rWhy"></p>
+      </div>
+
+      <div class="side-box">
+        <div class="side-title"><span class="em">📖</span> 기사 속 낱말 풀이 <span class="sub">낱말을 눌러 보세요</span></div>
+        <div class="word-wrap" id="rWords"></div>
+        <div class="word-def hint" id="rWordDef">낱말을 누르면 쉬운 뜻이 여기에 나와요.</div>
+      </div>
+
+      <div class="side-box" id="quizBox">
+        <div class="side-title quiz-head"><span class="em">❓</span> 오늘의 1분 퀴즈 <span class="num" id="quizNum">2문제</span></div>
+        <div id="rQuiz"></div>
+        <div class="mission-done" id="missionDone" hidden></div>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ══════════════ 내 신문 기록 ══════════════ -->
+<div class="stats-view" id="statsView" hidden role="dialog" aria-modal="true" aria-label="내 신문 기록">
+  <div class="stats-back" id="statsBack"></div>
+  <div class="stats-sheet">
+    <div class="stats-head">
+      <div>
+        <div class="eyebrow">READING RECORD · 2026년 12월</div>
+        <h2><span class="em">📊</span> 내 신문 기록</h2>
+      </div>
+      <div class="basis" id="statsBasis">12월 7일 월요일 기준</div>
+      <button class="close" id="btnCloseStats" type="button" aria-label="통계 닫기">✕</button>
+    </div>
+
+    <div class="stats-body">
+      <!-- 1열 -->
+      <div class="scol">
+        <div class="panel" style="flex:1">
+          <div class="panel-head"><span class="em">🍩</span> 분야별 읽은 기사 <span class="right" id="donutTotal">0개 분야</span></div>
+          <div class="donut-wrap">
+            <svg id="donut" width="176" height="176" viewBox="0 0 176 176" aria-hidden="true"></svg>
+            <div class="donut-center"><div class="n" id="donutN">0<small>편</small></div><div class="l">읽었어요</div></div>
+          </div>
+          <div class="legend" id="legend"></div>
+          <div class="note-box" id="balanceNote"></div>
+          <div class="next-field" id="nextField"></div>
+        </div>
+        <div class="panel mini-stats">
+          <div class="panel-head"><span class="em">🗓️</span> 이달의 기록</div>
+          <div class="mini-row">
+            <div><b id="mReadDays">0</b><span>읽은 날</span></div>
+            <div><b id="mStreak">0</b><span>연속</span></div>
+            <div><b id="mScrap">0</b><span>스크랩</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2열 -->
+      <div class="scol">
+        <div class="panel" id="flowPanel" style="flex:1.1">
+          <div class="panel-head"><span class="em">📈</span> 읽기 흐름 <span class="right" id="flowLabel">이번 주</span>
+            <span class="seg" id="flowSeg" style="margin-left:6px">
+              <button type="button" data-flow="week" class="on">주간</button>
+              <button type="button" data-flow="month">월간</button>
+            </span>
+          </div>
+          <div class="chart-wrap" id="flowChart"></div>
+          <p class="chart-note" id="flowNote"></p>
+          <div class="chart-legend"><span><i></i>읽은 기사(편)</span><span><i class="d"></i>퀴즈 정답률(%)</span></div>
+          <div class="goal-row" id="goalRow"></div>
+        </div>
+
+        <div class="panel" id="quizPanel" style="flex:.9">
+          <div class="panel-head"><span class="em">🎯</span> 퀴즈 정답률 <span class="right">누적 기록</span></div>
+          <div class="acc-row">
+            <div class="acc-big" id="accBig">0<small>%</small></div>
+            <div class="acc-side" id="accSide">기사를 읽고 퀴즈 2문제를 모두 풀어야 기록에 들어가요.</div>
+          </div>
+          <div id="accBars"></div>
+          <div id="wordReview"></div>
+        </div>
+      </div>
+
+      <!-- 3열 -->
+      <div class="scol">
+        <div class="panel" style="flex:1.22">
+          <div class="panel-head"><span class="em">📅</span> 이달의 신문 읽은 날 <span class="right">🔥 연속 <b id="streakN">0</b>일</span></div>
+          <div class="cal" id="calendar"></div>
+          <div class="cal-foot" id="calFoot"></div>
+          <div class="panel-hint" id="calHint">🌙 다음 신문은 내일 아침에 도착해요. 오늘 읽은 기록은 자동으로 저장돼요.</div>
+        </div>
+        <div class="panel" id="scrapPanel" style="flex:.92">
+          <div class="panel-head"><span class="em">📌</span> 스크랩한 기사 <span class="right" id="scrapCount">0편</span></div>
+          <div class="scrap-list" id="scrapList"></div>
+          <button class="scrap-more" id="scrapMore" type="button" hidden>스크랩 전체 보기 →</button>
+          <div class="panel-hint">스크랩한 기사는 눌러서 다시 읽고, 인쇄해서 종이 신문처럼 모을 수 있어요.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ 설정 ══════════════ -->
+<div class="set-view" id="settingsPop" hidden>
+  <div class="set-back" id="setBack"></div>
+  <div class="set-sheet" role="dialog" aria-modal="true" aria-label="읽기 설정">
+    <div class="set-head">
+      <div>
+        <div class="eyebrow">SETTINGS · 아이에게 맞추기</div>
+        <h2><span class="em">⚙️</span> 읽기 설정</h2>
+      </div>
+      <button class="close" id="btnCloseSet" type="button" aria-label="설정 닫기">✕</button>
+    </div>
+
+    <div class="set-body">
+      <!-- 왼쪽: 아이 나이·글자 -->
+      <div class="set-col">
+        <div class="set-card">
+          <div class="set-title"><span class="em">🎂</span> 아이 생년월일 <span class="set-sub">학년도에 맞춰 글자가 서서히 작아져요</span></div>
+          <div class="set-birth">
+            <input type="date" id="setBirth" min="2010-01-01" max="2026-12-31" aria-label="아이 생년월일">
+            <button class="btn-line" id="btnBirthClear" type="button">지우기</button>
+          </div>
+          <div class="level-line" id="levelLine">—</div>
+          <div class="level-meter"><i id="levelBar"></i></div>
+          <div class="level-foot" id="levelFoot">—</div>
+        </div>
+
+        <div class="set-card">
+          <div class="set-title"><span class="em">🔠</span> 본문 글자 <span class="set-sub">‘단계에 맞춰’가 기본이에요</span></div>
+          <div class="seg3" id="setScale">
+            <button type="button" data-scale="auto" class="on">단계에 맞춰</button>
+            <button type="button" data-scale="0.94">작게</button>
+            <button type="button" data-scale="1">보통</button>
+            <button type="button" data-scale="1.1">크게</button>
+          </div>
+          <div class="set-row">
+            <span class="lab">📄 종이 질감</span>
+            <button class="switch on" id="setTexture" type="button" aria-label="종이 질감"></button>
+          </div>
+          <div class="set-row">
+            <span class="lab">🔔 퀴즈 소리</span>
+            <button class="switch on" id="setSound" type="button" aria-label="퀴즈 소리"></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 오른쪽: 백업·독서 연계 -->
+      <div class="set-col">
+        <div class="set-card">
+          <div class="set-title"><span class="em">☁️</span> 클라우드 백업 <span class="set-sub">읽은 기사·스크랩·생년월일</span></div>
+          <div class="set-field">
+            <label for="setCbCode">백업 코드</label>
+            <input id="setCbCode" type="text" inputmode="numeric" maxlength="8" autocomplete="off" spellcheck="false" placeholder="숫자 네 자리" aria-label="백업 코드">
+          </div>
+          <div class="set-url">https://cloud-backup.psy6742.workers.dev</div>
+          <div class="cb-state" id="cbState">백업 코드를 넣으면 기록이 저절로 올라가요.</div>
+          <div class="cb-btns">
+            <button class="btn-mini" id="cbCheck" type="button">연결 확인</button>
+            <button class="btn-mini" id="cbNow" type="button">지금 백업</button>
+            <button class="btn-mini" id="cbLoad" type="button">불러오기</button>
+          </div>
+        </div>
+
+        <div class="set-card">
+          <div class="set-title"><span class="em">📚</span> 독서 캘린더 연결 <span class="set-sub">최근 14일 한글책</span></div>
+          <div class="rd-state" id="rdState">독서 캘린더 기록을 찾는 중이에요…</div>
+          <div class="rd-list" id="rdList"></div>
+          <div class="rd-hint">독서 캘린더에서 최근 14일 동안 읽은 한글책과 오늘 기사가 이어지면, 1면 카드에 📚 배지가 붙어요.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="set-foot" id="photoCredit">사진 · Wikimedia Commons</div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
