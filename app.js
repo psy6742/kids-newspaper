@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const TODAY = '2026-12-07';
+  const TODAY = '2026-12-08';
   const MONTH = '2026-12';
   const STORE = 'oneul-sinmun-v1';
   const $ = (s, el = document) => el.querySelector(s);
@@ -41,7 +41,7 @@
   };
 
   const byId = (id) => ARTICLES.find((a) => a.id === id);
-  const todayKo = '12월 7일 월요일';
+  const todayKo = '12월 8일 화요일';
   const dateOf = (iso) => {
     const [, m, d] = iso.split('-').map(Number);
     const names = ['일', '월', '화', '수', '목', '금', '토'];
