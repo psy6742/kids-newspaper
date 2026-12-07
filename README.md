@@ -7,12 +7,64 @@
 
 ## 화면
 
-1. **1면** — 마스트헤드, 오늘 날씨(네이버 날씨 중계 Worker, 실패하면 기본값), 분야 필터, 오늘의 미션 머리기사(실제 사진), 기사 카드 6개, 짧은 소식 3건.
-2. **기사 읽기** — 본문(6살 눈높이 해요체) + 사진, ‘왜 그럴까?’, 낱말 풀이 3개, 1분 퀴즈 2문제(기사 내용 + 낱말).
+1. **1면** — 마스트헤드, 오늘 날씨(네이버 날씨 중계 Worker, 실패하면 기본값), 분야 필터, **🗞 이전 호 보기**, 오늘의 미션 머리기사(실제 사진), 기사 카드 6개, 짧은 소식 3건.
+2. **기사 읽기** — 본문(6살 눈높이 해요체) + 사진, **🌐 원문 보기**, ‘왜 그럴까?’, 낱말 풀이 3개, 1분 퀴즈 2문제(기사 내용 + 낱말).
 3. **내 신문 기록** — 분야별 도넛, 편식 체크, 읽기 흐름(주간/월간), 퀴즈 정답률, 이달의 읽은 날 달력, 스크랩 목록, **🗑️ 통계 지우고 새로 시작**.
 4. **설정** — 아이 생년월일과 학년도 단계, 본문 글자 크기, 종이 질감, 퀴즈 소리, 클라우드 백업, 독서 캘린더 연결.
 
-## v1.2에서 바뀐 것 (2026-12-08) — 오늘의 호 발행
+## v1.2에서 바뀐 것 (2026-12-08)
+
+### 1) 기사마다 **🌐 원문 보기**
+
+- 기사 읽기 화면 위쪽 버튼 영역(`인쇄하기 · 스크랩` 옆)에 **🌐 원문 보기** 링크를 넣었습니다. 누르면 그 기사의 실제 출처 기사가 새 탭(`target="_blank" rel="noopener"`)으로 열립니다.
+- 제목 아래 출처 줄(`어린이동아 · 12월 4일 · 290자 · 약 4분`) 옆에도 **원문 보기 ↗** 링크를 두었습니다. 본문 높이를 늘리지 않아서 v1.1처럼 기사 14편(오늘·지난 호) 모두 스크롤 없이 한 화면에 들어갑니다.
+- `data.js`의 기사마다 `url`에 실제 원문 주소를 넣었습니다(오늘 호 7편 + 지난 호 7편 모두).
+
+| id | 매체 | 원문 주소 |
+|---|---|---|
+| 342 a1 | 어린이동아 | https://kids.donga.com/news/articleView.html?idxno=170482 |
+| 342 a2 | BBC 뉴스라운드 | https://www.bbc.co.uk/newsround/articles/cmg46ez3n03do |
+| 342 a3 | 어린이동아 | https://kids.donga.com/news/articleView.html?idxno=170496 |
+| 342 a4 | 어린이동아 | https://kids.donga.com/news/articleView.html?idxno=170478 |
+| 342 a5 | BBC 뉴스라운드 | https://www.bbc.co.uk/newsround/articles/c9ly4m1xyl1zo |
+| 342 a6 | 동아일보 | https://www.donga.com/news/Sports/article/all/20261207/135151998/2 |
+| 342 a7 | 어린이동아 | https://kids.donga.com/news/articleView.html?idxno=170487 |
+| 341 a1 | 어린이동아 | https://kids.donga.com/news/articleView.html?idxno=170436 |
+| 341 a2 | 어린이동아 | https://kids.donga.com/news/articleView.html?idxno=170488 |
+| 341 a3 | 어린이 경제신문 | https://www.econoi.com/news/articleView.html?idxno=42312 |
+| 341 a4 | 어린이동아 | https://kids.donga.com/news/articleView.html?idxno=170447 |
+| 341 a5 | 어린이동아 | https://kids.donga.com/news/articleView.html?idxno=170485 |
+| 341 a6 | 연합뉴스 | https://www.yna.co.kr/view/AKR20261206035900007 |
+| 341 a7 | TIME for Kids | https://www.timeforkids.com/g56/mountain-match/ |
+
+### 2) **🗞 이전 호 보기** — 지난 호 아카이브
+
+- 툴바 오른쪽(스크랩·통계 옆)의 **🗞 이전 호 보기**를 누르면 호 목록 시트가 열리고, 날짜·호수를 골라 그날의 **1면과 기사 7편·짧은 소식**을 그대로 펼칠 수 있습니다(2026-12-07 제 2026-341호 ↔ 2026-12-08 제 2026-342호).
+- 지난 호를 보고 있을 때는 1면 미션 줄이 `🗞 지난 호 · 제 2026-341호 · 2026년 12월 7일 월요일` 안내로 바뀌고 **오늘 호로 돌아가기 →** 버튼이 붙습니다. 그 호의 날씨·인사말·단신도 그날 값으로 나옵니다.
+- 기록은 호별로 섞이지 않도록 기사 id를 나눴습니다 — 오늘 호 `a1~a7`, 지난 호 `h341a1~h341a7`.
+
+#### 자료 구조 (`data.js`)
+
+```js
+const ISSUES = [
+  { iso, paper, date, issue, weather, greeting, counts,
+    articles: [ { id, url, lead, field, source, date, title, body, why, quiz, photo, ... }, ... ],
+    briefs: [ { emoji, text }, ... ],
+    credits: [ { id, author, lic, file }, ... ] },
+  ...   // 지난 호가 뒤로 쌓인다
+];
+```
+
+- `ISSUES[0]`이 가장 최근 호입니다. **매일 발행할 때는 새 호 객체를 `ISSUES` 맨 앞에 넣고 지난 호는 지우지 않습니다.** 그러면 이전 호가 자동으로 쌓입니다.
+- 새 호 기사 id는 그 호만의 값이어야 합니다(예: `2026-343호` → 다음 날 `a1~a7`, 그 호가 지난 호가 되면 `h343a1`처럼 호수 붙이기).
+- 기사마다 `url`(실제 원문 주소)을 반드시 넣습니다.
+
+### 3) 새 홈 화면 아이콘 — 웃는 지구본과 알록달록 신문
+
+- `downloads/kids-newspaper/icon-preview-v2/icon-4-globe.png`(1254×1254)를 원본으로 썼습니다. 네 모서리의 검은 라운드 여백을 없애려고 **네 변에서 6%씩 크롭**하고, 크롭 뒤에도 남는 검은 모서리 픽셀(419개)은 바로 안쪽의 피치 색으로 덮었습니다. 검은 픽셀이 한 개도 남지 않은 것을 확인한 뒤 `icon-source.png`(1104×1104)로 저장했습니다.
+- `make-icon.py`가 `icon-512.png`(512)·`apple-touch-icon.png`(180)·`icon-32.png`(32)를 다시 만들고, 세 파일을 직접 열어 모서리에 검은색이 없는 것을 확인했습니다.
+
+### 4) 새로 발행한 제 2026-342호
 
 날짜·호수(제 2026-342호)·답십리1동 날씨·기사 7편·낱말·퀴즈·짧은 소식만 새로 넣었습니다. 화면·기능·아이콘은 v1.1 그대로입니다.
 
@@ -122,9 +174,9 @@
 |---|---|
 | `index.html` | 화면 뼈대(1면·기사·기록·설정) |
 | `app.css` | 디자인(색·타이포·레이아웃·설정 시트) |
-| `data.js` | 기사 7편·낱말 뜻·단신·호 정보·사진·사진 출처 |
-| `app.js` | 화면 그리기, 학년도 단계, 사진 대체, 퀴즈·스크랩·통계(초기화 포함), 독서 연계, 클라우드 백업, 인라인 SVG |
-| `manifest.webmanifest`, `icon-512.png`, `apple-touch-icon.png`, `icon-32.png` | 홈 화면 추가용 |
-| `icon-source.png`, `make-icon.py` | 아이콘 원본(1024)과 크기별로 다시 만드는 스크립트 |
+| `data.js` | 호(issue)별 보관 — `ISSUES[0]`이 오늘 호, 뒤로 지난 호가 쌓임. 기사마다 실제 원문 `url`·낱말 뜻·단신·사진·사진 출처 |
+| `app.js` | 화면 그리기, 이전 호 전환(`switchIssue`), 원문 보기, 학년도 단계, 사진 대체, 퀴즈·스크랩·통계(초기화 포함), 독서 연계, 클라우드 백업, 인라인 SVG |
+| `manifest.webmanifest`, `icon-512.png`, `apple-touch-icon.png`, `icon-32.png` | 홈 화면 추가용 (v1.2 웃는 지구본 신문) |
+| `icon-source.png`, `make-icon.py` | 아이콘 원본(1104, 6% 크롭·모서리 보정)과 크기별로 다시 만드는 스크립트 |
 | `icon.html` | v1.0의 글자 아이콘을 만들 때 쓰던 원본(참고용) |
 | `worker/cloud-backup-worker-v3.js` | `newspaper` 앱을 더한 Cloudflare Worker (배포는 Cloudflare 대시보드에서) |

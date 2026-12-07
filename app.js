@@ -1,4 +1,4 @@
-/* 오늘의 신문 — v1.1 */
+/* 오늘의 신문 — v1.2 */
 (() => {
   'use strict';
 
@@ -40,7 +40,15 @@
     scheduleCloud();
   };
 
-  const byId = (id) => ARTICLES.find((a) => a.id === id);
+  /* ── 호(issue) 보기 ───────────────────────────────
+     ISSUES[0] 이 가장 최근 호(오늘 신문)이고, view 는 지금 펼쳐 보고 있는 호다.
+     '이전 호 보기'에서 지난 호를 고르면 1면·기사 7편·단신이 그날 그대로 바뀐다. */
+  const ALL_ARTICLES = ISSUES.reduce((all, it) => all.concat(it.articles), []);
+  let view = ISSUES[0];
+  const isLatest = () => view === ISSUES[0];
+  const byId = (id) => ALL_ARTICLES.find((a) => a.id === id);
+  const leadOf = (it) => it.articles.find((a) => a.lead) || it.articles[0];
+  const issueOf = (a) => ISSUES.find((it) => it.articles.includes(a)) || ISSUES[0];
   const todayKo = '12월 8일 화요일';
   const dateOf = (iso) => {
     const [, m, d] = iso.split('-').map(Number);
@@ -171,7 +179,7 @@
     const from = addDays(today, -(RECENT_DAYS - 1));
     const recent = books.filter((b) => b && b.lang === 'ko' && typeof b.title === 'string' && b.date >= from && b.date <= today);
     relMap = {};
-    ARTICLES.forEach((a) => {
+    ALL_ARTICLES.forEach((a) => {
       const hit = matchBook(a, recent);
       if (hit.length) relMap[a.id] = hit;
     });
@@ -367,15 +375,19 @@
   let activeField = 'all';
 
   function renderTop() {
-    $('#topPaper').textContent = ISSUE.paper;
-    $('#topDate').textContent = ISSUE.date;
-    $('#topIssue').textContent = ISSUE.issue;
-    $('#wIcon').textContent = ISSUE.weather.icon;
-    $('#wText').textContent = ISSUE.weather.text;
-    $('#wDust').textContent = ISSUE.weather.dust;
-    $('#wGreet').textContent = ISSUE.greeting;
-    $('#wCount').textContent = ISSUE.counts;
-    document.title = `오늘의 신문 — ${ISSUE.date}`;
+    $('#topPaper').textContent = view.paper;
+    $('#topDate').textContent = view.date;
+    $('#topIssue').textContent = view.issue;
+    $('#wIcon').textContent = view.weather.icon;
+    $('#wText').textContent = view.weather.text;
+    $('#wDust').textContent = view.weather.dust;
+    $('#wDust').style.color = '';
+    $('#wGreet').textContent = view.greeting;
+    $('#wCount').textContent = view.counts;
+    if (isLatest()) applyLiveWeather();
+    document.title = isLatest()
+      ? `오늘의 신문 — ${view.date}`
+      : `오늘의 신문 — ${view.issue} (${view.date})`;
   }
 
   function renderFilters() {
@@ -396,6 +408,12 @@
     Object.values(FIELDS).forEach((f) => wrap.appendChild(mkPill(f.key, f.label, f.emoji)));
     wrap.appendChild(el('span', 'spacer'));
 
+    const issues = el('button', 'tool');
+    issues.type = 'button';
+    issues.id = 'btnIssues';
+    issues.innerHTML = `<span class="em">🗞</span> ${isLatest() ? '이전 호 보기' : '호 선택'}`;
+    issues.addEventListener('click', openIssues);
+
     const scrap = el('button', 'tool');
     scrap.type = 'button';
     scrap.innerHTML = `<span class="em">📌</span> 스크랩 <span class="badge ${state.scraps.length ? '' : 'zero'}">${state.scraps.length}</span>`;
@@ -413,14 +431,66 @@
     gear.innerHTML = '⚙️';
     gear.addEventListener('click', (e) => { e.stopPropagation(); openSettings(); });
 
-    wrap.append(scrap, stats, gear);
+    wrap.append(issues, scrap, stats, gear);
+  }
+
+  /* ══ 이전 호 보기 ═══════════════════════════════════ */
+  function openIssues() {
+    renderIssues();
+    $('#issuesView').hidden = false;
+  }
+  function closeIssues() { $('#issuesView').hidden = true; }
+
+  function renderIssues() {
+    const list = $('#issuesList');
+    list.innerHTML = '';
+    ISSUES.forEach((it, i) => {
+      const b = el('button', 'issue-row' + (it === view ? ' on' : ''));
+      b.type = 'button';
+      b.innerHTML = `
+        <span class="ir-em">🗞</span>
+        <span class="ir-tx">
+          <span class="ir-date">${esc(it.date)}</span>
+          <span class="ir-sub">${esc(it.issue)} · 기사 ${it.articles.length}편 · 단신 ${it.briefs.length}건</span>
+        </span>
+        <span class="ir-badge${i === 0 ? ' today' : ''}">${it === view ? '보고 있는 호' : (i === 0 ? '오늘 호' : '지난 호')}</span>
+        <span class="ir-go">${it === view ? '✓' : '펼쳐 보기 →'}</span>`;
+      b.addEventListener('click', () => { switchIssue(i); closeIssues(); });
+      list.appendChild(b);
+    });
+  }
+
+  function switchIssue(idx) {
+    const next = ISSUES[idx];
+    if (!next) return;
+    if (next === view) return;
+    view = next;
+    activeField = 'all';
+    renderTop(); renderFilters(); renderLead(); renderGrid(); renderBriefs(); renderPhotoCredit();
+    window.scrollTo(0, 0);
+    toast(idx === 0 ? '🗞 오늘 호로 돌아왔어요' : `🗞 ${esc(view.issue)} · ${esc(view.date)}를 펼쳤어요`);
+  }
+
+  function bindIssues() {
+    $('#issuesBack').addEventListener('click', closeIssues);
+    $('#btnCloseIssues').addEventListener('click', closeIssues);
   }
 
   const ICON_PRINT = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M6 3.2h8v3.6H6z"/><path d="M3.6 7h12.8v6.4h-2.9V9.6H6.5v3.8H3.6z"/><path d="M6.5 13.4h7V17h-7z"/></svg>`;
   const ICON_BOOK = (on) => `<svg viewBox="0 0 20 20" width="13" height="13" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M6 3h8v14l-4-2.8L6 17z"/></svg>`;
 
   function missionHTML() {
-    const done = readCount() > 0 && quizDone('a1') === 2;
+    if (!isLatest()) {
+      return `
+      <div class="mission archive">
+        <span class="tag">🗞 지난 호</span>
+        <span class="txt">${esc(view.issue)} · ${esc(view.date)}</span>
+        <span class="right">그날의 1면과 기사 7편을 그대로 펼쳐 봐요
+          <button class="mission-btn" id="backToday" type="button">오늘 호로 돌아가기 →</button></span>
+      </div>`;
+    }
+    const lead = leadOf(view);
+    const done = quizDone(lead.id) === 2;
     return `
       <div class="mission ${done ? 'done' : ''}">
         <span class="tag">${done ? '✓' : '🎯'} ${done ? '오늘 미션 완료' : '오늘의 미션 기사 · 1편 읽고 퀴즈 풀기'}</span>
@@ -430,7 +500,7 @@
   }
 
   function renderLead() {
-    const a = ARTICLES.find((x) => x.lead);
+    const a = leadOf(view);
     const lead = $('#lead');
     lead.hidden = false;
     lead.style.display = 'flex';
@@ -465,6 +535,8 @@
     $('#leadTitle').addEventListener('click', () => openArticle(a.id));
     $('#leadQuizBtn').addEventListener('click', () => openArticle(a.id));
     $('#leadScrap').addEventListener('click', () => { toggleScrap(a.id); renderLead(); });
+    const back = $('#backToday');
+    if (back) back.addEventListener('click', () => switchIssue(0));
   }
 
   function cardHTML(a) {
@@ -491,7 +563,7 @@
 
   function renderGrid() {
     const grid = $('#grid');
-    const list = ARTICLES.filter((a) => !a.lead && (activeField === 'all' || a.field === activeField));
+    const list = view.articles.filter((a) => !a.lead && (activeField === 'all' || a.field === activeField));
     grid.innerHTML = list.length
       ? list.map(cardHTML).join('')
       : '<div class="empty-note">이 분야의 기사는 내일 신문에 실려요.</div>';
@@ -526,7 +598,7 @@
   function renderBriefs() {
     const b = $('#briefs');
     b.innerHTML = `<span class="lab">📎 짧은 소식</span>` +
-      BRIEFS.map((x) => `<span class="brief"><span>${x.emoji}</span>${esc(x.text)}</span>`).join('');
+      view.briefs.map((x) => `<span class="brief"><span>${x.emoji}</span>${esc(x.text)}</span>`).join('');
   }
 
   /* ── 스크랩 ───────────────────────────────────────── */
@@ -570,7 +642,9 @@
   function fillArticle(a) {
     const f = FIELDS[a.field];
     $('#crEm').textContent = a.lead ? '🎯' : '📰';
-    $('#crMission').textContent = a.lead ? '오늘의 미션 기사' : '오늘의 기사';
+    $('#crMission').textContent = issueOf(a) === ISSUES[0]
+      ? (a.lead ? '오늘의 미션 기사' : '오늘의 기사')
+      : issueOf(a).issue;
     $('#crField').innerHTML = `<span style="color:${f.color}">●</span> ${f.label}`;
 
     $('#rKicker').innerHTML = `
@@ -580,8 +654,10 @@
     $('#rTitle').textContent = a.title;
     $('#rDek').textContent = a.dek;
     const done = quizDone(a.id) === 2;
+    const doneLabel = issueOf(a) === ISSUES[0] ? '✓ 오늘 미션 완료' : '✓ 퀴즈 완료';
     $('#rMeta').innerHTML = `${esc(a.source)}<span class="sep">·</span>${a.date}<span class="sep">·</span>${a.chars}<span class="sep">·</span>약 ${a.minutes}분
-      <span class="done-flag ${done ? 'on' : ''}" id="readDoneFlag">✓ 오늘 미션 완료</span>`;
+      ${a.url ? `<a class="meta-src" href="${esc(a.url)}" target="_blank" rel="noopener">원문 보기 ↗</a>` : ''}
+      <span class="done-flag ${done ? 'on' : ''}" id="readDoneFlag">${doneLabel}</span>`;
 
     $('#rBody').innerHTML = a.body.map((p, i) =>
       (i === 1 ? photoFig(a, 'body') : '') +
@@ -619,6 +695,16 @@
     scrapBtn.dataset.id = a.id;
     scrapBtn.className = 'btn-line' + (isScrapped(a.id) ? ' on' : '');
     scrapBtn.innerHTML = `${ICON_BOOK(isScrapped(a.id))} ${isScrapped(a.id) ? '스크랩됨' : '스크랩'}`;
+
+    const src = $('#btnSource');
+    src.classList.toggle('off', !a.url);
+    src.hidden = !a.url;
+    if (a.url) {
+      src.href = a.url;
+      src.title = `${a.source} 원문 · ${a.url}`;
+    } else {
+      src.removeAttribute('href');
+    }
 
     renderQuiz(a);
   }
@@ -714,7 +800,10 @@
     const done = quizDone(a.id) === 2;
     box.hidden = !done;
     if (done) {
-      box.innerHTML = `<span class="em">🎉</span><span><b>오늘의 미션 완료!</b> 기사 1편을 읽고 퀴즈 2문제를 모두 풀었어요. <br>읽은 기사와 정답이 <b>내 신문 기록</b>에 바로 쌓였어요.</span>`;
+      const latest = issueOf(a) === ISSUES[0];
+      box.innerHTML = latest
+        ? `<span class="em">🎉</span><span><b>오늘의 미션 완료!</b> 기사 1편을 읽고 퀴즈 2문제를 모두 풀었어요. <br>읽은 기사와 정답이 <b>내 신문 기록</b>에 바로 쌓였어요.</span>`
+        : `<span class="em">🎉</span><span><b>퀴즈 2문제를 모두 풀었어요!</b> ${esc(issueOf(a).issue)} 기사를 끝까지 읽었어요. <br>읽은 기사와 정답은 <b>내 신문 기록</b>에 쌓여요.</span>`;
       const flag = $('#readDoneFlag');
       if (flag) flag.classList.add('on');
       $('#quizNum').textContent = '2문제 완료';
@@ -2259,26 +2348,34 @@ ${crowd}
     return '🌤';
   };
 
+  let liveWeather = null;
+  function applyLiveWeather() {
+    if (!liveWeather) return;
+    const d = liveWeather;
+    const min = Math.round(d.today && d.today.min);
+    const max = Math.round(d.today && d.today.max);
+    $('#wIcon').textContent = weatherIcon(d.current.txt);
+    $('#wText').textContent = `${d.current.txt} ${min}°/${max}°`;
+    const grade = (d.dust && d.dust.pm10Grade) || (d.pm10Grade) || '—';
+    $('#wDust').textContent = grade;
+    $('#wDust').style.color = grade === '나쁨' || grade === '매우나쁨' ? '#A83B24' : '#3C6B4E';
+  }
+
   async function loadWeather() {
     try {
       const r = await fetch('https://twilight-salad-4306.psy6742.workers.dev/', { cache: 'no-store' });
       const d = await r.json();
       if (!d || d.ok !== true || !d.current) return;
-      const min = Math.round(d.today && d.today.min);
-      const max = Math.round(d.today && d.today.max);
-      $('#wIcon').textContent = weatherIcon(d.current.txt);
-      $('#wText').textContent = `${d.current.txt} ${min}°/${max}°`;
-      const grade = (d.dust && d.dust.pm10Grade) || (d.pm10Grade) || '—';
-      $('#wDust').textContent = grade;
-      $('#wDust').style.color = grade === '나쁨' || grade === '매우나쁨' ? '#A83B24' : '#3C6B4E';
+      liveWeather = d;
+      if (isLatest()) applyLiveWeather();   // 지난 호를 보고 있으면 그 호의 날씨를 그대로 둔다
     } catch { /* 네트워크가 없으면 data.js 기본 날씨를 그대로 둔다 */ }
   }
 
   /* ── 사진 출처 ──────────────────────────────────────── */
   function renderPhotoCredit() {
     const box = $('#photoCredit');
-    if (!box || typeof PHOTO_CREDITS === 'undefined') return;
-    box.innerHTML = '사진 · Wikimedia Commons — ' + PHOTO_CREDITS
+    if (!box || !view.credits) return;
+    box.innerHTML = '사진 · Wikimedia Commons — ' + view.credits
       .map((c) => `${esc(c.author)} (${esc(c.lic)})`).join(' · ');
   }
 
@@ -2304,6 +2401,7 @@ ${crowd}
   applySettings();
   bindSettings();
   bindProgress();
+  bindIssues();
   renderPhotoCredit();
   loadWeather();
   loadReading(true);

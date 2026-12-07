@@ -1168,7 +1168,7 @@ figcaption {
 /* ── 인쇄 ───────────────────────────────────────────── */
 @media print {
   body { background: #fff; overflow: visible; }
-  .paper, .readbar, .read-side, .stats-view, .toast, .set-view { display: none !important; }
+  .paper, .readbar, .read-side, .stats-view, .toast, .set-view, .issues-view { display: none !important; }
   .body-fig img { height: auto; }
   .article-view { position: static; display: block !important; background: #fff; }
   .read-body { display: block; padding: 0; overflow: visible; }
@@ -1179,3 +1179,112 @@ figcaption {
 
 /* ── 설정: 독서 연계 안내 ───────────────────────────── */
 .rd-hint { margin-top: 7px; font-size: 9.5px; line-height: 1.5; color: #9A9282; letter-spacing: -.01em; }
+
+/* ── v1.2: 원문 보기 · 이전 호 보기 ─────────────────────── */
+.readbar .btn-line.src {
+  color: #2F5D8A;
+  border-color: #CBD8E4;
+  background: #F6FAFD;
+  text-decoration: none;
+}
+.readbar .btn-line.src:hover { background: #EEF5FB; border-color: #B4C9DC; }
+.readbar .btn-line.src.off { display: none; }
+
+.mission.archive { background: linear-gradient(90deg, #6B5B43 0%, #5A4B37 100%); }
+.mission.archive .tag { color: #7A5F3C; }
+.mission-btn {
+  margin-left: 8px;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 246, 231, .55);
+  background: rgba(255, 246, 231, .14);
+  color: #FFF6E7;
+  font-size: 10.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.mission-btn:hover { background: #FFF6E7; color: #6B4A31; border-color: #FFF6E7; }
+
+.read-meta .meta-src {
+  margin-left: 12px;
+  color: #2F5D8A;
+  font-weight: 600;
+  font-size: 10.5px;
+  text-decoration: none;
+  border-bottom: 1px solid #CBD8E4;
+  padding-bottom: 1px;
+}
+.read-meta .meta-src:hover { color: #1F4467; border-bottom-color: #8FB0CB; }
+
+/* 이전 호 보기 (가운데 시트) */
+.issues-view { position: fixed; inset: 0; z-index: 72; display: grid; place-items: center; }
+.issues-view[hidden] { display: none; }
+.issues-back { position: absolute; inset: 0; background: rgba(38, 31, 20, .38); backdrop-filter: blur(2px); }
+.issues-sheet {
+  position: relative;
+  width: 580px;
+  max-width: calc(100vw - 40px);
+  background: var(--paper);
+  border: 1px solid #D5C9B2;
+  border-radius: 15px;
+  box-shadow: 0 28px 70px rgba(50, 36, 16, .3);
+  padding: 16px 20px 18px;
+  animation: sheet .16s ease;
+}
+.issues-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.issues-head .eyebrow { font-size: 9.5px; letter-spacing: .14em; color: var(--faint); font-weight: 600; }
+.issues-head h2 {
+  margin: 3px 0 0;
+  font-family: var(--serif);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -.02em;
+  color: #1B1A16;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.issues-head h2 .em { font-size: 17px; }
+.issues-head .close { border: 0; background: none; font-size: 17px; color: #6E6654; padding: 4px 6px; }
+.issues-hint { margin: 9px 0 10px; font-size: 11px; color: var(--muted); letter-spacing: -.01em; }
+.issues-list { display: flex; flex-direction: column; gap: 7px; }
+.issue-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  text-align: left;
+  padding: 11px 13px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  transition: background .16s, border-color .16s;
+}
+.issue-row:hover { background: #FFFCF4; border-color: #C7BBA4; }
+.issue-row.on { border-color: #D9B9A9; background: #FBF3E9; }
+.issue-row .ir-em { font-size: 17px; line-height: 1; }
+.issue-row .ir-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.issue-row .ir-date { font-size: 13.5px; font-weight: 700; color: #2C2820; letter-spacing: -.01em; }
+.issue-row .ir-sub { font-size: 10.5px; color: var(--muted); }
+.issue-row .ir-badge {
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 3px 8px 2px;
+  border-radius: 999px;
+  background: #EFE7D8;
+  color: #7A6D57;
+  white-space: nowrap;
+}
+.issue-row .ir-badge.today { background: #F3E3DA; color: #A83B24; }
+.issue-row .ir-go { width: 72px; text-align: right; font-size: 10.5px; color: #8C8371; white-space: nowrap; }
+.issue-row.on .ir-go { color: #3C6B4E; font-weight: 700; }
