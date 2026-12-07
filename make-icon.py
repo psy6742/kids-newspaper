@@ -1,13 +1,12 @@
-import pathlib
-from playwright.sync_api import sync_playwright
-ROOT = pathlib.Path(__file__).resolve().parent
-with sync_playwright() as p:
-    b = p.chromium.launch()
-    for size, name in [(512, 'icon-512.png'), (180, 'apple-touch-icon.png'), (32, 'icon-32.png')]:
-        pg = b.new_page(viewport={'width': 512, 'height': 512}, device_scale_factor=size / 512)
-        pg.goto((ROOT / 'icon.html').as_uri())
-        pg.wait_for_timeout(250)
-        pg.screenshot(path=str(ROOT / name), clip={'x': 0, 'y': 0, 'width': 512, 'height': 512})
-        pg.close()
-        print(name, (ROOT / name).stat().st_size)
-    b.close()
+"""오늘의 신문 — 홈 화면 아이콘 만들기 (v1.1)
+
+icon-source.png(1024×1024, 크림 배경에 접힌 신문 그림)에서
+apple-touch-icon.png(180), icon-512.png(512), icon-32.png(32)를 만든다.
+    python3 make-icon.py
+"""
+from PIL import Image
+
+src = Image.open('icon-source.png').convert('RGB')
+for size, name in [(512, 'icon-512.png'), (180, 'apple-touch-icon.png'), (32, 'icon-32.png')]:
+    src.resize((size, size), Image.LANCZOS).save(name, optimize=True)
+    print(name, size)

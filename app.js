@@ -1,4 +1,4 @@
-/* 오늘의 신문 — v1.0 */
+/* 오늘의 신문 — v1.1 */
 (() => {
   'use strict';
 
@@ -750,6 +750,28 @@
   }
   function closeStats() { $('#statsView').hidden = true; }
 
+  /* 통계 지우고 새로 시작 — 읽은 기사·퀴즈·스크랩만 지우고 생년월일·백업 코드는 둔다 */
+  function resetStats() {
+    const ok = window.confirm('읽은 기사·퀴즈·스크랩 기록을 지우고 새로 시작할까요? (생년월일과 백업 코드는 유지돼요)');
+    if (!ok) return;
+    state.read = {};
+    state.quiz = [];
+    state.scraps = [];
+    state.flow = 'week';
+    scrapAll = false;
+    save();
+    if (cloudReady()) cbPush(true);
+    renderStats();
+    renderLead();
+    renderGrid();
+    renderFilters();
+    if (currentId) {
+      const a = byId(currentId);
+      if (a) { fillArticle(a); $('#readSide').scrollTop = 0; }
+    }
+    toast('🗑️ 통계를 지우고 새로 시작했어요');
+  }
+
   const readDates = () => Object.values(state.read).map((r) => r.date);
 
   function fieldCounts() {
@@ -1134,8 +1156,120 @@
   /* ══ 일러스트 ══════════════════════════════════════ */
   function illo(kind, uid) {
     const u = uid || 'x';
-    const map = { scorpion: illoScorpion, rocket: illoRocket, market: illoMarket, books: illoBooks, bridge: illoBridge, football: illoFootball, chess: illoChess, dino: illoDino, sloth: illoSloth, fastpass: illoFastpass, teamwork: illoTeamwork, parade: illoParade };
+    const map = { scorpion: illoScorpion, rocket: illoRocket, market: illoMarket, books: illoBooks, bridge: illoBridge, football: illoFootball, chess: illoChess, dino: illoDino, sloth: illoSloth, fastpass: illoFastpass, teamwork: illoTeamwork, parade: illoParade, aurora: illoAurora, soapbox: illoSoapbox, santa: illoSanta, skate: illoSkate };
     return (map[kind] || illoBooks)(u);
+  }
+
+  /* ── 새 그림 4장 (사진이 안 뜰 때 대신 나오는 인라인 그림) ───────── */
+  function illoAurora(u) {
+    const stars = Array.from({ length: 26 }, (_, i) => {
+      const x = 14 + ((i * 97) % 372), y = 8 + ((i * 53) % 150), r = (i % 3 === 0 ? 1.5 : 1);
+      return `<circle cx="${x}" cy="${y}" r="${r}" fill="#FDF6E3" opacity="${i % 4 === 0 ? .95 : .55}"/>`;
+    }).join('');
+    return `<svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" role="img" aria-label="우주에서 본 초록색 오로라 그림">
+<defs>
+  <linearGradient id="au${u}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#101A2E"/><stop offset=".55" stop-color="#1B2C4C"/><stop offset="1" stop-color="#2C4A63"/></linearGradient>
+  <linearGradient id="ag${u}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8FE0AA" stop-opacity="0"/><stop offset=".3" stop-color="#9BE7B4" stop-opacity=".85"/><stop offset=".7" stop-color="#7FD3A2" stop-opacity=".75"/><stop offset="1" stop-color="#8FE0AA" stop-opacity="0"/></linearGradient>
+  <linearGradient id="ap${u}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#B79BE0" stop-opacity="0"/><stop offset=".45" stop-color="#C0A6EA" stop-opacity=".55"/><stop offset="1" stop-color="#B79BE0" stop-opacity="0"/></linearGradient>
+  <radialGradient id="ae${u}" cx=".5" cy="1" r=".9"><stop offset="0" stop-color="#7FB3C9"/><stop offset="1" stop-color="#2B4A62"/></radialGradient>
+</defs>
+<rect width="400" height="300" fill="url(#au${u})"/>
+${stars}
+<g fill="none" stroke-linecap="round">
+  <path d="M-20 128 C60 96 120 150 200 118 C280 86 340 132 420 104" stroke="url(#ap${u})" stroke-width="26"/>
+  <path d="M-20 150 C60 118 130 168 210 138 C290 108 350 150 420 124" stroke="url(#ag${u})" stroke-width="30"/>
+  <path d="M-20 178 C70 150 140 190 220 166 C300 142 356 176 420 154" stroke="url(#ag${u})" stroke-width="14" opacity=".8"/>
+</g>
+<path d="M0 262 C90 214 150 236 220 224 C300 210 352 236 400 222 L400 300 L0 300 Z" fill="url(#ae${u})"/>
+<path d="M0 262 C90 214 150 236 220 224 C300 210 352 236 400 222" fill="none" stroke="#BFE0EE" stroke-width="2" opacity=".55"/>
+<g fill="#EAF4F8" opacity=".5"><ellipse cx="118" cy="248" rx="46" ry="7"/><ellipse cx="286" cy="238" rx="38" ry="6"/></g>
+</svg>`;
+  }
+
+  function illoSoapbox(u) {
+    const flag = (x, y, c) => `<g transform="translate(${x} ${y})"><path d="M0 0 V-16" stroke="#8B7A5A" stroke-width="1.6"/><path d="M0 -16 L11 -12 L0 -8 Z" fill="${c}"/></g>`;
+    return `<svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" role="img" aria-label="언덕길을 내려가는 상자 자동차 그림">
+<defs>
+  <linearGradient id="sk${u}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FBEFD8"/><stop offset="1" stop-color="#F3E0BF"/></linearGradient>
+  <linearGradient id="rd${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#C9BCA6"/><stop offset="1" stop-color="#A99A82"/></linearGradient>
+</defs>
+<rect width="400" height="300" fill="url(#sk${u})"/>
+<circle cx="330" cy="54" r="26" fill="#F6D79C" opacity=".85"/>
+<path d="M0 96 L400 46" stroke="#D9C6A3" stroke-width="2" stroke-dasharray="7 8" opacity=".8"/>
+<path d="M-10 300 L400 150 L400 300 Z" fill="#CBBFA6"/>
+<path d="M-10 300 L400 150 L400 300 Z" fill="url(#rd${u})" opacity=".75"/>
+<g stroke="#F6EEDC" stroke-width="4" stroke-dasharray="10 12" opacity=".85"><path d="M0 268 L386 160"/></g>
+<g>${flag(96, 150, '#C2563A')}${flag(150, 132, '#2F5D8A')}${flag(206, 114, '#3C6B4E')}${flag(262, 96, '#B07A23')}</g>
+<g transform="translate(196 198) rotate(11)">
+  <ellipse cx="0" cy="42" rx="54" ry="6" fill="#7C6A4E" opacity=".22"/>
+  <rect x="-46" y="-30" width="92" height="46" rx="7" fill="#F3D9A6" stroke="#8C6F4A" stroke-width="2.4"/>
+  <rect x="-46" y="-30" width="92" height="12" rx="6" fill="#E8C48C" stroke="#8C6F4A" stroke-width="1.6"/>
+  <rect x="-8" y="-46" width="16" height="18" rx="4" fill="#D8735A" stroke="#8C6F4A" stroke-width="1.8"/>
+  <circle cx="0" cy="-38" r="7" fill="#F7E7C6" stroke="#8C6F4A" stroke-width="1.8"/>
+  <circle cx="-30" cy="18" r="12" fill="#4A4030" stroke="#2E2820" stroke-width="2"/><circle cx="-30" cy="18" r="4.6" fill="#D9C9A9"/>
+  <circle cx="30" cy="18" r="12" fill="#4A4030" stroke="#2E2820" stroke-width="2"/><circle cx="30" cy="18" r="4.6" fill="#D9C9A9"/>
+  <path d="M-54 -6 h-22 M-54 4 h-18" stroke="#FFF8E6" stroke-width="3" stroke-linecap="round" opacity=".9"/>
+</g>
+<g fill="#FFF8E6" opacity=".7"><path d="M60 214 h26 M46 226 h30 M74 238 h22" stroke="#FFF8E6" stroke-width="3" stroke-linecap="round"/></g>
+</svg>`;
+  }
+
+  function illoSanta(u) {
+    const flakes = Array.from({ length: 18 }, (_, i) => `<circle cx="${16 + ((i * 83) % 368)}" cy="${14 + ((i * 47) % 210)}" r="${1.4 + (i % 3) * .6}" fill="#FFFFFF" opacity="${.45 + (i % 3) * .18}"/>`).join('');
+    return `<svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" role="img" aria-label="에펠탑 밧줄을 타고 내려오는 초록 산타 그림">
+<defs>
+  <linearGradient id="nt${u}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22355A"/><stop offset=".7" stop-color="#3B5378"/><stop offset="1" stop-color="#5C7091"/></linearGradient>
+</defs>
+<rect width="400" height="300" fill="url(#nt${u})"/>
+<circle cx="316" cy="46" r="20" fill="#F7EBC8" opacity=".9"/>
+${flakes}
+<g stroke="#2A3B57" stroke-width="3" fill="none" opacity=".95">
+  <path d="M150 268 L196 40 L242 268"/>
+  <path d="M160 230 H232"/>
+  <path d="M168 196 H224"/>
+  <path d="M176 162 H216"/>
+  <path d="M184 128 H208"/>
+  <path d="M188 106 H204"/>
+  <path d="M160 230 L232 196 M232 230 L160 196" stroke-width="2"/>
+</g>
+<g fill="#F2C97E" opacity=".9"><rect x="190" y="226" width="12" height="4" rx="2"/><rect x="186" y="192" width="10" height="4" rx="2"/><rect x="196" y="158" width="8" height="4" rx="2"/></g>
+<path d="M196 42 L268 108" stroke="#EFE3C8" stroke-width="1.8"/>
+<g transform="translate(268 112)">
+  <circle cx="0" cy="-16" r="7" fill="#F3DCC2"/>
+  <path d="M-9 -22 H9 L6 -10 H-6 Z" fill="#3C6B4E"/>
+  <path d="M-9 -22 a9 6 0 0 1 18 0" fill="#2F5A41"/>
+  <circle cx="9" cy="-27" r="2.6" fill="#F6F1E2"/>
+  <rect x="-8" y="-9" width="16" height="18" rx="6" fill="#3C6B4E" stroke="#2B4B39" stroke-width="1.4"/>
+  <circle cx="-4" cy="-12" r="3.2" fill="#F6F1E2"/>
+  <path d="M-8 -2 L-14 6 M8 -2 L14 6" stroke="#2B4B39" stroke-width="3" stroke-linecap="round"/>
+</g>
+<path d="M0 268 C80 258 150 272 220 264 C300 254 356 270 400 262 L400 300 L0 300 Z" fill="#EFF3F8" opacity=".92"/>
+</svg>`;
+  }
+
+  function illoSkate(u) {
+    const skater = (x, y, shirt, lean) => `<g transform="translate(${x} ${y}) rotate(${lean})">
+  <path d="M-4 6 L-16 30 M4 6 L16 30" stroke="#384B63" stroke-width="6" stroke-linecap="round"/>
+  <path d="M-16 30 L-26 36 M16 30 L26 36" stroke="#9AA6B4" stroke-width="3" stroke-linecap="round"/>
+  <rect x="-11" y="-20" width="22" height="28" rx="9" fill="${shirt}" stroke="#2F3F52" stroke-width="1.4"/>
+  <circle cx="0" cy="-28" r="8" fill="#F1D3B4" stroke="#2F3F52" stroke-width="1.4"/>
+  <path d="M-7 -34 a8 7 0 0 1 14 0 z" fill="${shirt}" stroke="#2F3F52" stroke-width="1.2"/>
+  <path d="M-8 -6 L-22 -2 M8 -6 L24 2" stroke="${shirt}" stroke-width="6" stroke-linecap="round"/>
+</g>`;
+    return `<svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" role="img" aria-label="빙판을 달리는 쇼트트랙 선수 그림">
+<defs>
+  <linearGradient id="ic${u}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F2F7FA"/><stop offset="1" stop-color="#DCE8F0"/></linearGradient>
+</defs>
+<rect width="400" height="300" fill="url(#ic${u})"/>
+<ellipse cx="200" cy="200" rx="176" ry="76" fill="#CFE0EC"/>
+<ellipse cx="200" cy="200" rx="160" ry="64" fill="#E7F1F7"/>
+<ellipse cx="200" cy="200" rx="120" ry="42" fill="none" stroke="#D08A72" stroke-width="3" opacity=".75"/>
+<g stroke="#B9CEDC" stroke-width="2" opacity=".7"><path d="M40 240 L120 268"/><path d="M300 268 L370 238"/></g>
+${skater(158, 196, '#2F5D8A', -16)}
+${skater(236, 188, '#C2563A', -14)}
+<g fill="#FFF8E6" opacity=".9"><path d="M118 214 h22 M104 228 h26 M330 200 h-20 M346 214 h-24" stroke="#FFF8E6" stroke-width="3" stroke-linecap="round"/></g>
+<path d="M0 276 C90 268 160 284 240 276 C310 268 360 280 400 274 L400 300 L0 300 Z" fill="#EAF2F7"/>
+</svg>`;
   }
 
   function illoScorpion(u) {
@@ -2099,6 +2233,7 @@ ${crowd}
     toggleScrap(currentId);
   });
   $('#btnCloseStats').addEventListener('click', closeStats);
+  $('#statsReset').addEventListener('click', resetStats);
   $('#statsBack').addEventListener('click', closeStats);
   $('#scrapMore').addEventListener('click', () => { scrapAll = !scrapAll; renderScraps(); });
   $$('#flowSeg button').forEach((b) => b.addEventListener('click', () => {
