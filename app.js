@@ -233,7 +233,7 @@
   function cbMsg(status, data) {
     const err = (data && data.error) || '';
     if (status === 401) return '백업 코드가 달라요 (Worker의 코드와 같은지 확인해 주세요)';
-    if (err === 'bad_app') return `Worker에 ‘${CLOUD_APP}’ 칸이 아직 없어요 — Worker v3를 올리면 켜져요`;
+    if (err === 'bad_app') return `Worker에 ‘${CLOUD_APP}’ 칸이 아직 없어요 — worker/cloud-backup-worker-v3.js를 Cloudflare에 올리면 켜져요`;
     if (err === 'empty') return '아직 클라우드에 백업한 적이 없어요';
     if (err) return err;
     return `HTTP ${status}`;
@@ -280,6 +280,7 @@
         cbShow('☁️ 마지막 백업 ' + cbFmt(cloudCfg().at), 'ok');
         if (manual) toast('☁️ 클라우드에 백업했어요');
       } else {
+        if (r.data && r.data.error === 'bad_app') cloudWrite({ badApp: true });
         const m = '백업하지 못했어요 · ' + cbMsg(r.status, r.data);
         cbShow(m, 'bad');
         if (manual) toast(m);
@@ -291,7 +292,7 @@
   }
 
   function scheduleCloud() {
-    if (!cloudReady()) return;
+    if (!cloudReady() || cloudCfg().badApp) return;
     cloudDirty = true;
     clearTimeout(cloudTimer);
     cloudTimer = setTimeout(() => { cloudTimer = 0; cbPush(false); }, 5000);
@@ -304,8 +305,8 @@
       const h = await fetch(CLOUD_URL + '/health', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
       if (!h || !h.ok) throw new Error('health');
       const g = await cbFetch('/backup?app=' + CLOUD_APP + '&meta=1');
-      if (g.status === 200) { cbShow('연결됨 · 클라우드 마지막 백업 ' + cbFmt(g.data.savedAt), 'ok'); return; }
-      if (g.status === 404 || (g.data && g.data.error === 'empty')) { cbShow('연결됨 · 아직 클라우드에 백업이 없어요', 'ok'); return; }
+      if (g.status === 200) { cloudWrite({ badApp: false }); cbShow('연결됨 · 클라우드 마지막 백업 ' + cbFmt(g.data.savedAt), 'ok'); return; }
+      if (g.status === 404 || (g.data && g.data.error === 'empty')) { cloudWrite({ badApp: false }); cbShow('연결됨 · 아직 클라우드에 백업이 없어요', 'ok'); return; }
       cbShow('연결은 됐어요 · ' + cbMsg(g.status, g.data), 'bad');
     } catch {
       cbShow('Worker에 연결할 수 없어요 · 인터넷을 확인해 주세요', 'bad');
@@ -328,6 +329,7 @@
       renderLead(); renderGrid(); renderFilters();
       cbShow('☁️ ' + cbFmt(r.data.savedAt) + ' 백업을 불러왔어요', 'ok');
       toast('☁️ 클라우드 기록을 불러왔어요');
+      loadReading(true);
     } catch {
       cbShow('불러오지 못했어요 · 연결을 확인해 주세요', 'bad');
     }
