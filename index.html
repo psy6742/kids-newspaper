@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=1180, initial-scale=1">
-<title>오늘의 신문 — 어린이 종합 일간지</title>
-<meta name="description" content="여섯 살 눈높이로 다시 쓴 실제 뉴스 7편과 1분 퀴즈. 읽은 기록이 쌓이는 어린이 시사 신문.">
+<title>오늘의 신문 — 어린이 주간 신문</title>
+<meta name="description" content="여섯 살 눈높이로 다시 쓴 실제 뉴스 7편과 1분 퀴즈. 일주일에 7편을 읽고 칭찬 도장을 모으면 주말 놀이터가 열리는 어린이 시사 신문.">
 <meta name="theme-color" content="#F7F3EA">
-<meta name="app-version" content="1.2">
+<meta name="app-version" content="1.3">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="오늘의 신문">
@@ -20,7 +20,10 @@
 <!-- ══════════════ 1면 ══════════════ -->
 <div class="paper" id="paper">
   <div class="topline">
-    <span class="left" id="topPaper">어린이 종합 일간지</span>
+    <span class="left">
+      <button class="back-shelf" id="btnShelf" type="button" hidden>← 책장으로</button>
+      <span id="topPaper">어린이 주간 신문</span>
+    </span>
     <span class="mid" id="topDate">2026년 12월 8일 화요일</span>
     <span class="right" id="topIssue">제 2026-342호</span>
   </div>
@@ -42,7 +45,18 @@
 
   <nav class="filters" id="filters" aria-label="분야 필터"></nav>
 
+  <section class="weekbar" id="weekBar" aria-label="이번 주 칭찬 도장">
+    <span class="wk-lab"><span class="em">🏅</span> 이번 주 칭찬 도장</span>
+    <span class="wk-count"><b id="wkN">0</b><span id="wkT">/ 7개</span></span>
+    <span class="wk-slots" id="wkSlots"></span>
+    <span class="wk-grow"></span>
+    <span class="wk-note" id="wkNote"></span>
+    <button class="wk-play" id="btnWeekend" type="button"><span class="em">🎉</span> 주말 놀이터 <span class="lk">🔒</span></button>
+  </section>
+
   <section class="lead" id="lead" aria-label="오늘의 미션 기사"></section>
+
+  <div class="field-note" id="fieldNote" hidden></div>
 
   <section class="grid" id="grid" aria-label="오늘의 기사"></section>
 
@@ -169,7 +183,7 @@
           <div class="panel-head"><span class="em">📅</span> 이달의 신문 읽은 날 <span class="right">🔥 연속 <b id="streakN">0</b>일</span></div>
           <div class="cal" id="calendar"></div>
           <div class="cal-foot" id="calFoot"></div>
-          <div class="panel-hint" id="calHint">🌙 다음 신문은 내일 아침에 도착해요. 오늘 읽은 기록은 자동으로 저장돼요.</div>
+          <div class="panel-hint" id="calHint">🌙 다음 주 신문은 일요일 아침에 미리 도착해요. 오늘 읽은 기록은 자동으로 저장돼요.</div>
         </div>
         <div class="panel" id="scrapPanel" style="flex:.92">
           <div class="panel-head"><span class="em">📌</span> 스크랩한 기사 <span class="right" id="scrapCount">0편</span></div>
@@ -224,6 +238,10 @@
             <span class="lab">🔔 퀴즈 소리</span>
             <button class="switch on" id="setSound" type="button" aria-label="퀴즈 소리"></button>
           </div>
+          <div class="set-row">
+            <span class="lab">🗓️ 다음 주 호 미리보기 <span class="set-sub2">일요일에 미리 확인</span></span>
+            <button class="switch" id="setPreview" type="button" aria-label="다음 주 호 미리보기"></button>
+          </div>
         </div>
       </div>
 
@@ -258,6 +276,150 @@
 </div>
 
 <div class="toast" id="toast"></div>
+
+<!-- ══════════════ 스크랩 모아 보기 ══════════════ -->
+<div class="scrap-view" id="scrapView" hidden role="dialog" aria-modal="true" aria-label="스크랩한 기사">
+  <div class="scrap-back" id="scrapBack"></div>
+  <div class="scrap-sheet">
+    <div class="scrap-head">
+      <div>
+        <div class="eyebrow">SCRAPBOOK · 모아 둔 기사</div>
+        <h2><span class="em">📌</span> 스크랩한 기사</h2>
+      </div>
+      <div class="scrap-cnt" id="scrapViewCount">0편</div>
+      <button class="close" id="btnCloseScrap" type="button" aria-label="스크랩 닫기">✕</button>
+    </div>
+    <p class="scrap-hint">기사를 눌러 다시 읽고, 인쇄해서 종이 신문처럼 모을 수 있어요.</p>
+    <div class="scrap-grid" id="scrapViewList"></div>
+  </div>
+</div>
+
+<!-- ══════════════ 주말 놀이터 ══════════════ -->
+<div class="wkp-view" id="weekendView" hidden role="dialog" aria-modal="true" aria-label="주말 놀이터">
+  <header class="wk-head">
+    <div class="wk-title">
+      <div class="wk-eyebrow">WEEKEND PLAYGROUND · 이번 주 기사로 놀기</div>
+      <h1><span class="em">🎉</span> 주말 놀이터</h1>
+    </div>
+    <p class="wk-lead" id="wkpLead"></p>
+    <nav class="wk-tabs" id="wkpTabs" role="tablist" aria-label="주말 놀이 고르기">
+      <button class="wk-tab on" type="button" data-view="xw" role="tab" aria-selected="true"><span class="em">🧩</span> 가로세로 퍼즐</button>
+      <button class="wk-tab" type="button" data-view="best" role="tab" aria-selected="false"><span class="em">⭐️</span> 이번 주 1등 뉴스</button>
+      <button class="wk-tab" type="button" data-view="ox" role="tab" aria-selected="false"><span class="em">⭕️❌️</span> 뉴스 OX 퀴즈</button>
+    </nav>
+    <button class="wkp-close" id="btnCloseWeekend" type="button" aria-label="주말 놀이터 닫기">✕</button>
+  </header>
+
+  <div class="wkp-lock" id="wkpLock" hidden></div>
+
+  <main class="wk-body" id="wkpBody">
+
+    <!-- ══════ 1. 가로세로 퍼즐 ══════ -->
+    <section class="view on" id="view-xw" role="tabpanel" aria-label="가로세로 퍼즐">
+      <div class="xw">
+        <div class="xw-left">
+          <div class="xw-left-head">
+            <b>🧩 이번 주 낱말 퍼즐</b>
+            <button class="xw-again" type="button" id="xwAgain" hidden>↺ 다시 풀기</button>
+            <span id="xwProgress">0 / 5 낱말</span>
+          </div>
+          <div class="xw-grid-wrap">
+            <div class="xw-grid" id="xwGrid" aria-label="가로세로 격자"></div>
+          </div>
+          <div class="solved" id="solvedStrip" aria-label="완성한 낱말"></div>
+        </div>
+
+        <div class="xw-right">
+          <div class="clue-panel">
+            <div class="clue-sec">
+              <h3><span class="arw">→</span> 가로 열쇠 <span class="cnt" id="cntA">0개</span></h3>
+              <div id="cluesA"></div>
+            </div>
+            <div class="clue-sec">
+              <h3><span class="arw">↓</span> 세로 열쇠 <span class="cnt" id="cntD">0개</span></h3>
+              <div id="cluesD"></div>
+            </div>
+          </div>
+
+          <div class="tray">
+            <div class="tray-body">
+              <div class="tray-head">
+                <span class="lab">지금 푸는 낱말</span>
+                <span class="now" id="trayNow"><em id="trayNum"></em><span id="trayLen"></span></span>
+                <span class="left-n" id="trayLeft"></span>
+              </div>
+              <p class="tray-clue" id="trayClue"></p>
+              <div class="slots" id="traySlots"></div>
+              <div class="chips" id="trayChips"></div>
+            </div>
+            <div class="tray-foot">
+              <span>👆 <b>칸을 누르고</b> 글자를 톡</span>
+              <span>✓ <b>맞으면 초록색</b>으로 바뀌어요</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════ 2. 이번 주 1등 뉴스 ══════ -->
+    <section class="view" id="view-best" role="tabpanel" aria-label="이번 주 1등 뉴스">
+      <div class="best">
+        <div class="best-head">
+          <h2><span class="em">⭐</span> 이번 주 1등 뉴스</h2>
+          <span class="sub">제일 마음에 든 기사 하나에 도장을 꾹!</span>
+          <span class="cnt" id="bestCount">아직 고르지 않았어요</span>
+        </div>
+        <div class="best-grid" id="bestGrid"></div>
+        <div class="stickerbar" id="stickerBar">
+          <div class="lab" id="stickerLab"><b>기사를 먼저 골라 주세요</b>고르면 한마디 스티커를 붙일 수 있어요</div>
+          <div id="stickerBtns" style="display:flex;gap:8px"></div>
+          <div class="empty" id="stickerEmpty">👑 도장을 찍으면 스티커가 열려요</div>
+          <div class="mine" id="stickerMine" hidden></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════ 3. 뉴스 OX 퀴즈 ══════ -->
+    <section class="view" id="view-ox" role="tabpanel" aria-label="뉴스 OX 퀴즈">
+      <div class="ox">
+        <div class="ox-main" id="oxMain"></div>
+        <aside class="ox-side">
+          <div class="side-box">
+            <h4>🌟 모은 별</h4>
+            <div class="stars" id="oxStars"></div>
+            <div class="dots" id="oxDots"></div>
+          </div>
+          <div class="side-box">
+            <h4>❓ 이렇게 놀아요</h4>
+            <div class="hint">
+              기사를 떠올리며 <b>⭕ 맞아요</b> 또는 <b>❌ 아니에요</b>를 눌러요.
+              고르면 짧은 해설이 나오고, 맞히면 별이 하나씩 쌓여요.
+            </div>
+          </div>
+          <div class="side-box night">
+            🌙 이번 주 기사에서 나온 문제예요. 틀려도 괜찮아요 — 해설을 읽으면 다시 기억나요.
+          </div>
+        </aside>
+      </div>
+    </section>
+
+  </main>
+
+  <div class="toast" id="wToast"></div>
+
+  <div class="done-layer" id="doneLayer">
+    <div class="done-card">
+      <div class="big">🎉</div>
+      <h3>퍼즐을 다 풀었어요!</h3>
+      <p id="doneText">이번 주 기사 속 낱말을 모두 맞혔어요.<br>엄마·아빠한테 오늘 푼 낱말을 들려줄까요?</p>
+      <div class="stars" id="doneStars">⭐️⭐️⭐️⭐️⭐️</div>
+      <div class="done-btns">
+        <button type="button" id="doneAgain" class="ghost">한 번 더 풀기</button>
+        <button type="button" id="doneClose" class="solid">닫기</button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <!-- ══════════════ 이전 호 보기 ══════════════ -->
 <div class="issues-view" id="issuesView" hidden>

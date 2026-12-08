@@ -2,8 +2,11 @@
 (() => {
   'use strict';
 
-  const TODAY = '2026-12-08';
-  const MONTH = '2026-12';
+  const TODAY = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  })();
+  const MONTH = TODAY.slice(0, 7);
   const STORE = 'oneul-sinmun-v1';
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
@@ -23,7 +26,7 @@
     quiz: [],          // { aid, type, correct, at }
     scraps: [],        // id[]
     flow: 'week',
-    settings: { scaleAuto: true, scale: 1, texture: true, sound: true }
+    settings: { scaleAuto: true, scale: 1, texture: true, sound: true, preview: false }
   });
 
   let state = (() => {
@@ -43,17 +46,40 @@
   /* ── 호(issue) 보기 ───────────────────────────────
      ISSUES[0] 이 가장 최근 호(오늘 신문)이고, view 는 지금 펼쳐 보고 있는 호다.
      '이전 호 보기'에서 지난 호를 고르면 1면·기사 7편·단신이 그날 그대로 바뀐다. */
-  const ALL_ARTICLES = ISSUES.reduce((all, it) => all.concat(it.articles), []);
-  let view = ISSUES[0];
-  const isLatest = () => view === ISSUES[0];
+  /* 주소 파라미터 — 미리보기·주말 놀이터 확인용
+     ?preview=1  다음 주 호까지 보기 (설정의 '다음 주 호 미리보기'와 같다)
+     ?weekend=1  주말 놀이터를 조건과 상관없이 열어 보기   ?weekend=locked  잠금 화면 보기
+     ?from=reading  독서 캘린더에서 넘어왔을 때 '← 책장으로' 버튼 */
+  const QS = new URLSearchParams(location.search);
+  const PREVIEW_PARAM = QS.get('preview') === '1';
+  const WEEKEND_PARAM = QS.get('weekend') === '1' || QS.get('weekend') === 'open';
+  const LOCK_PARAM = QS.get('weekend') === 'locked';
+  const FROM_PARAM = QS.get('from') === 'reading';
+  try { if (FROM_PARAM) sessionStorage.setItem('oneul.fromReading', '1'); } catch {}
+  const backToShelf = () => {
+    if (FROM_PARAM) return true;
+    try { return sessionStorage.getItem('oneul.fromReading') === '1'; } catch { return false; }
+  };
+
+  const ALL_ISSUES = ISSUES.slice().sort((a, b) => String(b.iso).localeCompare(String(a.iso)));
+  const ALL_ARTICLES = ALL_ISSUES.reduce((all, it) => all.concat(it.articles), []);
+  const previewOn = () => PREVIEW_PARAM || !!state.settings.preview;
+  const visibleIssues = () => {
+    const list = ALL_ISSUES.filter((it) => previewOn() || String(it.iso) <= TODAY);
+    return list.length ? list : ALL_ISSUES.slice(0, 1);
+  };
+  let view = visibleIssues()[0];
+  const latestIssue = () => visibleIssues()[0];
+  /* 오늘 기준 이번 주 호 — 미리보기로 다음 주 호를 펼쳐도 '이번 주'는 오늘 호다. */
+  const todayIssue = () => ALL_ISSUES.find((it) => String(it.iso) <= TODAY) || visibleIssues()[0];
+  const isLatest = () => view === latestIssue();
   const byId = (id) => ALL_ARTICLES.find((a) => a.id === id);
   const leadOf = (it) => it.articles.find((a) => a.lead) || it.articles[0];
-  const issueOf = (a) => ISSUES.find((it) => it.articles.includes(a)) || ISSUES[0];
-  const todayKo = '12월 8일 화요일';
+  const issueOf = (a) => ALL_ISSUES.find((it) => it.articles.includes(a)) || latestIssue();
   const dateOf = (iso) => {
-    const [, m, d] = iso.split('-').map(Number);
+    const [y, m, d] = iso.split('-').map(Number);
     const names = ['일', '월', '화', '수', '목', '금', '토'];
-    const dt = new Date(Date.UTC(2026, m - 1, d));
+    const dt = new Date(Date.UTC(y, m - 1, d));
     return { m, d, dow: dt.getUTCDay(), name: names[dt.getUTCDay()] };
   };
   const addDays = (iso, n) => {
@@ -61,9 +87,31 @@
     const dt = new Date(Date.UTC(y, m - 1, d + n));
     return dt.toISOString().slice(0, 10);
   };
+  const todayKo = (() => { const d = dateOf(TODAY); return `${d.m}월 ${d.d}일 ${d.name}요일`; })();
   const readCount = () => Object.keys(state.read).length;
   const quizDone = (aid) => ['content', 'word'].filter((t) => state.quiz.some((q) => q.aid === aid && q.type === t)).length;
   const isScrapped = (id) => state.scraps.includes(id);
+
+  /* ── 이번 주(지금 펼친 호)의 읽음 진행과 주말 놀이터 ──────────
+     · 칭찬 도장은 이번 주 호 기사 7편 중 몇 편을 읽었는지로 센다.
+     · 주말 놀이터는 (토·일요일) 그리고 (이번 주 7편을 모두 읽음) 일 때만 열린다. */
+  const isRead = (id) => !!state.read[id];
+  const weekIssue = () => todayIssue();
+  const weekArticles = () => (weekIssue() ? weekIssue().articles : []);
+  const weekReadN = () => weekArticles().filter((a) => isRead(a.id)).length;
+  const weekTotal = () => weekArticles().length;
+  const isWeekendDay = () => { const d = new Date().getDay(); return d === 0 || d === 6; };
+  const weekendOpen = () => {
+    if (WEEKEND_PARAM) return true;
+    return isWeekendDay() && weekTotal() > 0 && weekReadN() >= weekTotal();
+  };
+  const weekendNote = () => {
+    if (weekendOpen()) return '지금 놀 수 있어요!';
+    if (LOCK_PARAM) return '미리 보기예요 — 원래는 7편을 다 읽고 주말에 열려요';
+    const left = weekTotal() - weekReadN();
+    if (left > 0) return isWeekendDay() ? `도장 ${left}개 더 찍으면 열려요` : `도장 ${left}개 더 찍고 토요일에 열려요`;
+    return '토요일에 열려요';
+  };
 
   /* ── 학년도 단계 (생년월일 → Lv 1.0~6.0) ─────────────────
      한국 학년도(3월 1일 시작) 기준 나이로 해마다 0.96씩, 매달 0.08씩 올라간다.
@@ -334,7 +382,8 @@
       state = Object.assign(blank(), incoming, { settings: Object.assign(blank().settings, incoming.settings || {}) });
       try { localStorage.setItem(STORE, JSON.stringify(state)); } catch {}
       applySettings();
-      renderLead(); renderGrid(); renderFilters();
+      if (!visibleIssues().includes(view)) view = latestIssue();
+      renderTop(); renderLead(); renderGrid(); renderFilters(); renderWeekBar();
       cbShow('☁️ ' + cbFmt(r.data.savedAt) + ' 백업을 불러왔어요', 'ok');
       toast('☁️ 클라우드 기록을 불러왔어요');
       loadReading(true);
@@ -353,6 +402,17 @@
     clearTimeout(toastT);
     toastT = setTimeout(() => t.classList.remove('show'), 2100);
   };
+
+  /* 주말 놀이터 안쪽에서 쓰는 토스트 */
+  let wToastT;
+  function wToast(msg) {
+    const t = $('#wToast');
+    if (!t) return;
+    t.innerHTML = msg;
+    t.classList.add('on');
+    clearTimeout(wToastT);
+    wToastT = setTimeout(() => t.classList.remove('on'), 1900);
+  }
 
   /* ── 소리 ─────────────────────────────────────────── */
   let actx;
@@ -416,11 +476,13 @@
 
     const scrap = el('button', 'tool');
     scrap.type = 'button';
+    scrap.id = 'btnScrapTool';
     scrap.innerHTML = `<span class="em">📌</span> 스크랩 <span class="badge ${state.scraps.length ? '' : 'zero'}">${state.scraps.length}</span>`;
-    scrap.addEventListener('click', () => openStats(true));
+    scrap.addEventListener('click', openScrap);
 
     const stats = el('button', 'tool');
     stats.type = 'button';
+    stats.id = 'btnStats';
     stats.innerHTML = `<span class="em">📊</span> 통계`;
     stats.addEventListener('click', () => openStats(false));
 
@@ -444,7 +506,8 @@
   function renderIssues() {
     const list = $('#issuesList');
     list.innerHTML = '';
-    ISSUES.forEach((it, i) => {
+    const issues = visibleIssues();
+    issues.forEach((it, i) => {
       const b = el('button', 'issue-row' + (it === view ? ' on' : ''));
       b.type = 'button';
       b.innerHTML = `
@@ -453,7 +516,7 @@
           <span class="ir-date">${esc(it.date)}</span>
           <span class="ir-sub">${esc(it.issue)} · 기사 ${it.articles.length}편 · 단신 ${it.briefs.length}건</span>
         </span>
-        <span class="ir-badge${i === 0 ? ' today' : ''}">${it === view ? '보고 있는 호' : (i === 0 ? '오늘 호' : '지난 호')}</span>
+        <span class="ir-badge${it === weekIssue() ? ' today' : ''}">${it === view ? '보고 있는 호' : (it === weekIssue() ? '이번 주 호' : '지난 호')}</span>
         <span class="ir-go">${it === view ? '✓' : '펼쳐 보기 →'}</span>`;
       b.addEventListener('click', () => { switchIssue(i); closeIssues(); });
       list.appendChild(b);
@@ -461,14 +524,14 @@
   }
 
   function switchIssue(idx) {
-    const next = ISSUES[idx];
+    const next = visibleIssues()[idx];
     if (!next) return;
     if (next === view) return;
     view = next;
     activeField = 'all';
-    renderTop(); renderFilters(); renderLead(); renderGrid(); renderBriefs(); renderPhotoCredit();
+    renderTop(); renderFilters(); renderLead(); renderGrid(); renderBriefs(); renderPhotoCredit(); renderWeekBar();
     window.scrollTo(0, 0);
-    toast(idx === 0 ? '🗞 오늘 호로 돌아왔어요' : `🗞 ${esc(view.issue)} · ${esc(view.date)}를 펼쳤어요`);
+    toast(idx === 0 ? '🗞 이번 주 호로 돌아왔어요' : `🗞 ${esc(view.issue)} · ${esc(view.date)}를 펼쳤어요`);
   }
 
   function bindIssues() {
@@ -479,28 +542,55 @@
   const ICON_PRINT = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M6 3.2h8v3.6H6z"/><path d="M3.6 7h12.8v6.4h-2.9V9.6H6.5v3.8H3.6z"/><path d="M6.5 13.4h7V17h-7z"/></svg>`;
   const ICON_BOOK = (on) => `<svg viewBox="0 0 20 20" width="13" height="13" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M6 3h8v14l-4-2.8L6 17z"/></svg>`;
 
+  /* 아직 안 읽은 기사 중 첫 번째 기사 (이번 주 호에서만) — 다 읽었으면 1면 기사 */
+  function displayedLead() {
+    if (!isLatest()) return leadOf(view);
+    const first = view.articles.find((a) => !isRead(a.id));
+    return first || leadOf(view);
+  }
+
   function missionHTML() {
+    if (isLatest() && view !== weekIssue()) {
+      return `
+      <div class="mission preview">
+        <span class="tag">🗓️ 다음 주 호 미리보기</span>
+        <span class="txt">${esc(view.issue)} · ${esc(view.date)}</span>
+        <span class="right">미리 살펴보고 고칠 곳을 알려주세요 — 월요일부터 아이가 봐요
+          <button class="mission-btn" id="backToday" type="button">이번 주 호로 →</button></span>
+      </div>`;
+    }
     if (!isLatest()) {
       return `
       <div class="mission archive">
         <span class="tag">🗞 지난 호</span>
         <span class="txt">${esc(view.issue)} · ${esc(view.date)}</span>
-        <span class="right">그날의 1면과 기사 7편을 그대로 펼쳐 봐요
-          <button class="mission-btn" id="backToday" type="button">오늘 호로 돌아가기 →</button></span>
+        <span class="right">그 호의 1면과 기사 7편을 그대로 펼쳐 봐요
+          <button class="mission-btn" id="backToday" type="button">이번 주 호로 돌아가기 →</button></span>
       </div>`;
     }
-    const lead = leadOf(view);
-    const done = quizDone(lead.id) === 2;
+    const total = weekTotal();
+    const n = weekReadN();
+    if (n >= total) {
+      const open = weekendOpen();
+      return `
+      <div class="mission done">
+        <span class="tag">✓ 이번 주 다 읽었어요</span>
+        <span class="txt">${total}편 모두 읽음</span>
+        <span class="right">${open ? '🎉 주말 놀이터가 열렸어요 — 위의 버튼을 눌러 보세요' : '토요일에 주말 놀이터가 열려요'}</span>
+      </div>`;
+    }
     return `
-      <div class="mission ${done ? 'done' : ''}">
-        <span class="tag">${done ? '✓' : '🎯'} ${done ? '오늘 미션 완료' : '오늘의 미션 기사 · 1편 읽고 퀴즈 풀기'}</span>
-        <span class="txt">${done ? '기사 1편 + 퀴즈 2문제, 오늘 몫을 다 했어요' : '오늘의 머리기사'}</span>
-        <span class="right">${done ? '✓ 읽은 기사 1편 · 정답 2/2' : '읽고 퀴즈 2문제까지 풀면 오늘 미션 완료 · 기록에 자동으로 쌓여요'}</span>
+      <div class="mission">
+        <span class="tag">🎯 아직 안 읽은 기사</span>
+        <span class="txt">이번 주 ${total}편 중 ${n}편 읽었어요</span>
+        <span class="right">읽고 퀴즈 2문제까지 풀면 칭찬 도장이 하나 더! · ${total - n}편 남았어요</span>
       </div>`;
   }
 
+  const STAMP_HTML = '<span class="stamp" aria-hidden="true"><span class="s1">참 잘</span><span class="s2">했어요</span><i>✓</i></span>';
+
   function renderLead() {
-    const a = leadOf(view);
+    const a = displayedLead();
     const lead = $('#lead');
     lead.hidden = false;
     lead.style.display = 'flex';
@@ -523,12 +613,13 @@
             ${rel ? `<span class="chip rel" title="📚 최근 읽은 「${esc(rel)}」과 이어지는 기사"><span class="lab">📚</span>최근 읽은 「${esc(rel)}」과 이어지는 기사</span>` : ''}
           </div>
           <div class="lead-foot">
-            <span class="meta">${esc(a.source)}<span class="sep">·</span>${a.date}<span class="sep">·</span>${a.chars}<span class="sep">·</span>약 ${a.minutes}분</span>
+            <span class="meta">${esc(a.source)}<span class="sep">·</span>${a.date}<span class="sep">·</span>${a.chars}</span>
             <button class="btn-line ${isScrapped(a.id) ? 'on' : ''}" id="leadScrap" type="button"><span class="em">📌</span> ${isScrapped(a.id) ? '스크랩됨' : '스크랩'}</button>
             <button class="btn btn-primary" id="leadQuizBtn" type="button">기사 읽고 퀴즈 풀기 <span>→</span></button>
           </div>
         </div>
         ${photoFig(a, 'lead')}
+        ${isRead(a.id) ? STAMP_HTML : ''}
       </div>`;
 
     bindPhotoFallback(lead);
@@ -539,49 +630,69 @@
     if (back) back.addEventListener('click', () => switchIssue(0));
   }
 
-  function cardHTML(a) {
+  function cardHTML(a, it, no) {
     const f = FIELDS[a.field];
     const qd = quizDone(a.id);
+    const read = isRead(a.id);
+    const fromOther = it && it !== view;
     return `
-      <article class="card" role="button" tabindex="0" data-id="${a.id}">
+      <article class="card${read ? ' read' : ''}" role="button" tabindex="0" data-id="${a.id}">
         <div class="kicker" style="color:${f.color}">
+          ${fromOther ? '' : `<span class="cno">${no}${read ? '<i>★</i>' : ''}</span>`}
           <span class="dot"></span>${f.label}
           <span class="src">${esc(a.source)}</span>
         </div>
         <h3 class="card-title">${esc(a.title)}</h3>
         <p class="card-sum">${esc(a.dek)}</p>
         <div class="card-foot">
+          ${fromOther ? `<span class="mini iss">${esc(String(it.issue).replace(/^제\s*/, ''))}</span>` : ''}
           ${relMap[a.id]
             ? `<span class="mini rel" title="📚 최근 읽은 「${esc(relMap[a.id][0])}」과 이어지는 기사">📚 「${esc(relMap[a.id][0])}」</span>`
             : `<span class="mini">낱말 ${a.words[0]}</span>`}
-          <span class="mini time">약 ${a.minutes}분</span>
           ${qd === 2 ? '<span class="mini" style="border-color:#BFD3BE;background:#EDF3EA;color:#3C6B4E">✓ 퀴즈 완료</span>' : ''}
           <button class="card-scrap ${isScrapped(a.id) ? 'on' : ''}" type="button" aria-label="스크랩">📌</button>
         </div>
+        ${read ? STAMP_HTML : ''}
       </article>`;
   }
 
   function renderGrid() {
     const grid = $('#grid');
-    const list = view.articles.filter((a) => !a.lead && (activeField === 'all' || a.field === activeField));
-    grid.innerHTML = list.length
-      ? list.map(cardHTML).join('')
-      : '<div class="empty-note">이 분야의 기사는 내일 신문에 실려요.</div>';
+    const note = $('#fieldNote');
+    const shown = displayedLead();
+    const acc = activeField !== 'all';
+    grid.classList.toggle('acc', acc);
 
-    if (activeField !== 'all') {
-      const f = FIELDS[activeField];
-      const note = el('div', 'filter-note');
-      note.innerHTML = `
-        <div class="fn-lab">${f.emoji} ${f.label} 기사 ${list.length}편을 모았어요</div>
-        <div class="fn-chips">${Object.values(FIELDS).filter((x) => x.key !== activeField)
-          .map((x) => `<button type="button" data-f="${x.key}">${x.emoji} ${x.label}</button>`).join('')}
-          <button type="button" data-f="all">전체 보기</button></div>`;
-      $$('button', note).forEach((b) => b.addEventListener('click', () => {
-        activeField = b.dataset.f;
-        renderFilters(); renderLead(); renderGrid();
-      }));
-      grid.appendChild(note);
+    let list;   // [{ a, it, no }]
+    if (!acc) {
+      list = view.articles
+        .map((a, i) => ({ a, it: view, no: i + 1 }))
+        .filter((x) => x.a.id !== shown.id);
+    } else {
+      list = [];
+      visibleIssues().forEach((it) => {
+        it.articles.forEach((a, i) => {
+          if (a.field === activeField && a.id !== shown.id) list.push({ a, it, no: i + 1 });
+        });
+      });
     }
+
+    if (note) {
+      if (acc) {
+        const f = FIELDS[activeField];
+        const other = list.filter((x) => x.it !== view).length;
+        note.hidden = false;
+        note.innerHTML = `<span class="em">${f.emoji}</span> <b>${f.label}</b> 기사 ${list.length}편` +
+          (other ? ` <span class="dim">— 이번 주 ${list.length - other}편 + 지난 호 ${other}편</span>` : ' <span class="dim">— 이번 주 기사만 있어요</span>');
+      } else {
+        note.hidden = true;
+      }
+    }
+
+    grid.innerHTML = list.length
+      ? list.map((x) => cardHTML(x.a, x.it, x.no)).join('')
+      : `<div class="empty-note">${acc ? '이 분야 기사는 아직 없어요.' : '이 분야의 기사는 다음 주 신문에 실려요.'}</div>`;
+
     $$('.card', grid).forEach((c) => {
       const id = c.dataset.id;
       const open = () => openArticle(id);
@@ -599,6 +710,23 @@
     const b = $('#briefs');
     b.innerHTML = `<span class="lab">📎 짧은 소식</span>` +
       view.briefs.map((x) => `<span class="brief"><span>${x.emoji}</span>${esc(x.text)}</span>`).join('');
+  }
+
+  /* ── 이번 주 칭찬 도장판 + 주말 놀이터 버튼 ─────────────── */
+  function renderWeekBar() {
+    const n = weekReadN();
+    const total = weekTotal();
+    $('#wkN').textContent = n;
+    $('#wkT').textContent = `/ ${total}개`;
+    $('#wkSlots').innerHTML = weekArticles().map((a, i) => {
+      const on = isRead(a.id);
+      return `<span class="wk-slot${on ? ' on' : ''}" title="${i + 1}번 기사${on ? ' · 읽었어요' : ''}">${on ? '✓' : i + 1}</span>`;
+    }).join('');
+    const open = weekendOpen();
+    const btn = $('#btnWeekend');
+    btn.classList.toggle('open', open);
+    btn.innerHTML = `<span class="em">🎉</span> 주말 놀이터 <span class="lk">${open ? '열림' : '🔒'}</span>`;
+    $('#wkNote').textContent = weekendNote();
   }
 
   /* ── 스크랩 ───────────────────────────────────────── */
@@ -619,6 +747,53 @@
     renderFilters();
   }
 
+  /* ══ 스크랩 모아 보기 ═══════════════════════════════ */
+  function openScrap() {
+    renderScrapView();
+    $('#scrapView').hidden = false;
+  }
+  function closeScrap() { $('#scrapView').hidden = true; }
+
+  function renderScrapView() {
+    const list = $('#scrapViewList');
+    if (!list) return;
+    $('#scrapViewCount').textContent = `${state.scraps.length}편`;
+    if (!state.scraps.length) {
+      list.innerHTML = `<div class="scrap-empty-big"><span class="em">📌</span>아직 스크랩한 기사가 없어요.<br>기사 카드나 기사 화면의 <b>📌 스크랩</b>을 누르면 여기에 모여요.</div>`;
+      return;
+    }
+    list.innerHTML = state.scraps.map((id) => {
+      const a = byId(id);
+      if (!a) return '';
+      const f = FIELDS[a.field];
+      const it = issueOf(a);
+      return `<article class="scrap-card" role="button" tabindex="0" data-id="${a.id}">
+        <div class="kicker" style="color:${f.color}">
+          <span class="dot"></span>${f.label}
+          <span class="src">${esc(a.source)} · ${a.date}</span>
+        </div>
+        <h3 class="scrap-title">${esc(a.title)}</h3>
+        <p class="scrap-dek">${esc(a.dek)}</p>
+        <div class="scrap-foot">
+          <span class="mini">${esc(it.issue)}</span>
+          <button class="scrap-remove" type="button" data-rm="${a.id}" aria-label="스크랩에서 빼기">🗑 빼기</button>
+        </div>
+      </article>`;
+    }).join('');
+    $$('.scrap-card', list).forEach((c) => {
+      const open = () => { const id = c.dataset.id; closeScrap(); openArticle(id); };
+      c.addEventListener('click', open);
+      c.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+    });
+    $$('.scrap-remove', list).forEach((b) => b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleScrap(b.dataset.rm);
+      renderScrapView();
+      renderGrid();
+      if (currentId === b.dataset.rm) fillArticle(byId(currentId));
+    }));
+  }
+
   /* ══ 기사 읽기 ═════════════════════════════════════ */
   let currentId = null;
 
@@ -629,7 +804,7 @@
     if (!state.read[id]) {
       state.read[id] = { date: TODAY, field: a.field };
       save();
-      renderLead(); renderGrid(); renderFilters();
+      renderLead(); renderGrid(); renderFilters(); renderWeekBar();
     }
     $('#articleView').hidden = false;
     document.body.style.overflow = 'hidden';
@@ -642,8 +817,8 @@
   function fillArticle(a) {
     const f = FIELDS[a.field];
     $('#crEm').textContent = a.lead ? '🎯' : '📰';
-    $('#crMission').textContent = issueOf(a) === ISSUES[0]
-      ? (a.lead ? '오늘의 미션 기사' : '오늘의 기사')
+    $('#crMission').textContent = issueOf(a) === latestIssue()
+      ? (a.lead ? '이번 주 미션 기사' : '이번 주 기사')
       : issueOf(a).issue;
     $('#crField').innerHTML = `<span style="color:${f.color}">●</span> ${f.label}`;
 
@@ -654,8 +829,8 @@
     $('#rTitle').textContent = a.title;
     $('#rDek').textContent = a.dek;
     const done = quizDone(a.id) === 2;
-    const doneLabel = issueOf(a) === ISSUES[0] ? '✓ 오늘 미션 완료' : '✓ 퀴즈 완료';
-    $('#rMeta').innerHTML = `${esc(a.source)}<span class="sep">·</span>${a.date}<span class="sep">·</span>${a.chars}<span class="sep">·</span>약 ${a.minutes}분
+    const doneLabel = '✓ 퀴즈 완료';
+    $('#rMeta').innerHTML = `${esc(a.source)}<span class="sep">·</span>${a.date}<span class="sep">·</span>${a.chars}
       ${a.url ? `<a class="meta-src" href="${esc(a.url)}" target="_blank" rel="noopener">원문 보기 ↗</a>` : ''}
       <span class="done-flag ${done ? 'on' : ''}" id="readDoneFlag">${doneLabel}</span>`;
 
@@ -792,7 +967,7 @@
       });
     }
     renderMissionDone(a);
-    renderLead(); renderGrid(); renderFilters();
+    renderLead(); renderGrid(); renderFilters(); renderWeekBar();
   }
 
   function renderMissionDone(a) {
@@ -800,9 +975,9 @@
     const done = quizDone(a.id) === 2;
     box.hidden = !done;
     if (done) {
-      const latest = issueOf(a) === ISSUES[0];
+      const latest = issueOf(a) === latestIssue();
       box.innerHTML = latest
-        ? `<span class="em">🎉</span><span><b>오늘의 미션 완료!</b> 기사 1편을 읽고 퀴즈 2문제를 모두 풀었어요. <br>읽은 기사와 정답이 <b>내 신문 기록</b>에 바로 쌓였어요.</span>`
+        ? `<span class="em">🎉</span><span><b>퀴즈 2문제를 모두 풀었어요!</b> 기사를 읽고 칭찬 도장을 하나 더 받았어요. <br>이번 주 <b>${weekReadN()} / ${weekTotal()}개</b> — 읽은 기사와 정답이 <b>내 신문 기록</b>에 바로 쌓였어요.</span>`
         : `<span class="em">🎉</span><span><b>퀴즈 2문제를 모두 풀었어요!</b> ${esc(issueOf(a).issue)} 기사를 끝까지 읽었어요. <br>읽은 기사와 정답은 <b>내 신문 기록</b>에 쌓여요.</span>`;
       const flag = $('#readDoneFlag');
       if (flag) flag.classList.add('on');
@@ -813,7 +988,7 @@
   function closeArticle() {
     $('#articleView').hidden = true;
     currentId = null;
-    renderLead(); renderGrid(); renderFilters();
+    renderLead(); renderGrid(); renderFilters(); renderWeekBar();
   }
 
   /* 읽기 진행률 */
@@ -854,6 +1029,7 @@
     renderLead();
     renderGrid();
     renderFilters();
+    renderWeekBar();
     if (currentId) {
       const a = byId(currentId);
       if (a) { fillArticle(a); $('#readSide').scrollTop = 0; }
@@ -918,31 +1094,41 @@
     const next = Object.values(FIELDS).find((f) => !counts[f.key]);
     $('#nextField').innerHTML = next
       ? `다음엔 <b>${next.emoji} ${next.label}</b> 기사를 펼쳐 볼까요?`
-      : '오늘 다섯 분야를 모두 읽었어요. 내일 신문에서 또 만나요!';
+      : '다섯 분야를 모두 읽었어요. 다음 주 신문에서 또 만나요!';
   }
 
   function flowData() {
     if (state.flow === 'month') {
-      // 12월 주별(일요일 시작)
-      const buckets = [0, 0, 0, 0, 0];
-      const accs = [[], [], [], [], []];
-      const wk = (d) => (d <= 6 ? 0 : Math.min(4, Math.floor((d - 7) / 7) + 1));
+      // 이번 달 주별 (1~7일, 8~14일 … 로 나눈다)
+      const [yy, mm] = MONTH.split('-').map(Number);
+      const days = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
+      const weeks = Math.ceil(days / 7);
+      const buckets = Array.from({ length: weeks }, () => 0);
+      const accs = Array.from({ length: weeks }, () => []);
+      const wk = (d) => Math.min(weeks - 1, Math.floor((d - 1) / 7));
       Object.entries(state.read).forEach(([, r]) => {
-        const { m, d } = dateOf(r.date);
-        if (m !== 12) return;
+        if (String(r.date).slice(0, 7) !== MONTH) return;
+        const { d } = dateOf(r.date);
         buckets[wk(d)] += 1;
       });
       state.quiz.forEach((q) => {
-        const { m, d } = dateOf(q.at);
-        if (m !== 12) return;
+        if (String(q.at).slice(0, 7) !== MONTH) return;
+        const { d } = dateOf(q.at);
         accs[wk(d)].push(q.correct);
       });
+      const labels = [], subs = [];
+      for (let i = 0; i < weeks; i++) {
+        const from = i * 7 + 1;
+        const to = Math.min(days, (i + 1) * 7);
+        labels.push(`${i + 1}주`);
+        subs.push(`${mm}/${from}~${to}`);
+      }
       return {
-        labels: ['1주', '2주', '3주', '4주', '5주'],
-        subs: ['12/1~6', '12/7~13', '12/14~20', '12/21~27', '12/28~31'],
+        labels,
+        subs,
         counts: buckets,
         acc: accs.map((a) => (a.length ? (a.filter(Boolean).length / a.length) * 100 : null)),
-        todayIdx: 1
+        todayIdx: wk(Number(TODAY.slice(8, 10)))
       };
     }
     // 최근 7일
@@ -1018,10 +1204,11 @@
     const total = d.counts.reduce((a, b) => a + b, 0);
     const attempts = state.quiz.length;
     const acc = attempts ? Math.round((state.quiz.filter((q) => q.correct).length / attempts) * 100) : 0;
+    const monthKo = `${Number(MONTH.slice(5, 7))}월`;
     $('#flowNote').innerHTML = total
-      ? `${state.flow === 'week' ? '최근 7일' : '12월'} <b>${total}편</b> 읽었어요${attempts ? ` · 퀴즈 정답률 ${acc}%` : ''}.`
+      ? `${state.flow === 'week' ? '최근 7일' : monthKo} <b>${total}편</b> 읽었어요${attempts ? ` · 퀴즈 정답률 ${acc}%` : ''}.`
       : '이 기간에는 아직 읽은 기사가 없어요.';
-    $('#flowLabel').textContent = state.flow === 'week' ? '최근 7일' : '12월';
+    $('#flowLabel').textContent = state.flow === 'week' ? '최근 7일' : monthKo;
   }
 
   function renderAccuracy() {    const attempts = state.quiz;
@@ -1138,6 +1325,8 @@
 
   function renderStats() {
     $('#statsBasis').textContent = `${todayKo} 기준`;
+    const eyebrow = $('.stats-head .eyebrow');
+    if (eyebrow) eyebrow.textContent = `READING RECORD · ${Number(MONTH.slice(0, 4))}년 ${Number(MONTH.slice(5, 7))}월`;
     renderDonut();
     renderFlow();
     renderAccuracy();
@@ -1181,6 +1370,8 @@
     $('#paper').classList.toggle('hide-texture', !s.texture);
     $('#setTexture').classList.toggle('on', s.texture);
     $('#setSound').classList.toggle('on', s.sound);
+    const pv = $('#setPreview');
+    if (pv) pv.classList.toggle('on', !!s.preview || PREVIEW_PARAM);
     $$('#setScale button').forEach((b) => b.classList.toggle('on',
       s.scaleAuto ? b.dataset.scale === 'auto' : b.dataset.scale === String(s.scale)));
     renderLevel();
@@ -1226,6 +1417,18 @@
     $('#setSound').addEventListener('click', () => {
       state.settings.sound = !state.settings.sound;
       save(); applySettings();
+    });
+    const pv = $('#setPreview');
+    if (pv) pv.addEventListener('click', () => {
+      state.settings.preview = !state.settings.preview;
+      save();
+      view = visibleIssues()[0];
+      activeField = 'all';
+      applySettings();
+      renderTop(); renderFilters(); renderLead(); renderGrid(); renderBriefs(); renderPhotoCredit(); renderWeekBar();
+      toast(state.settings.preview
+        ? '🗓️ 다음 주 호까지 보여 줄게요 (미리보기)'
+        : '🗓️ 이번 주 호만 보여 줄게요');
     });
 
     const code = $('#setCbCode');
@@ -2312,6 +2515,685 @@ ${crowd}
 </svg>`;
   }
 
+  /* ══ 주말 놀이터 ═════════════════════════════════════
+     이번 주 기사 7편을 모두 읽고 토·일요일이 되면 열린다.
+     ?weekend=1 로 조건과 상관없이 미리 확인할 수 있다. */
+  const WKP = {
+    built: false,
+    pane: 'xw',
+    xw: { cells: {}, words: [], sel: null, active: null, solved: new Set(), rows: 1, cols: 1, minR: 0, minC: 0 },
+    best: { picked: null, sticker: null },
+    ox: { items: [], i: 0, answered: false, last: null, score: 0, results: [] }
+  };
+
+  /* ── 342호는 손으로 짠 기본 퍼즐을 그대로 쓴다 ── */
+  const CURATED_PUZZLE = {
+    '2026-12-08': {
+      given: { '4-2': '오', '2-4': '리' },
+      words: [
+        { dir: 'D', w: '먹이', r: 0, c: 3, clue: '동물이 배가 고플 때 먹는 것이에요. 산타의 순록에게 주는 것도 있어요.', src: '순록 먹이' },
+        { dir: 'A', w: '스케이트', r: 1, c: 1, clue: '얼음판에서 발에 신는 신발이에요. 발바닥에 날카로운 날이 달려 있어요.', src: '쌍둥이 피겨' },
+        { dir: 'D', w: '트리케라톱스', r: 1, c: 4, clue: '머리에 뿔이 세 개 달린 공룡이에요. 풀을 먹고, 영화에도 나와요.', src: '공룡 인기' },
+        { dir: 'A', w: '오로라', r: 4, c: 2, clue: '밤하늘에 초록빛과 보랏빛이 커튼처럼 펼쳐지는 거예요. 우주에서 찍었어요.', src: '오로라 사진' },
+        { dir: 'D', w: '오트밀', r: 4, c: 2, clue: '귀리를 납작하게 눌러 만든 시리얼이에요. 순록 먹이로는 이게 좋아요.', src: '순록 먹이' }
+      ]
+    }
+  };
+
+  /* ── 낱말 후보: 기사 속 낱말(words) 먼저, 모자라면 keys ── */
+  function puzzleCandidates() {
+    const arts = weekIssue() ? weekIssue().articles : [];
+    const out = [];
+    const seen = new Set();
+    const push = (w, clue, src, kind) => {
+      const norm = String(w || '').replace(/\s+/g, '');
+      if (norm.length < 2 || norm.length > 7 || seen.has(norm)) return;
+      seen.add(norm);
+      out.push({ w: norm, raw: String(w), clue, src, kind });
+    };
+    arts.forEach((a) => (a.words || []).forEach((w) => push(w, WORD_DEFS[w] || `${w}의 뜻은 기사에서 찾아볼 수 있어요.`, a.title, 'word')));
+    arts.forEach((a) => (a.keys || []).forEach((w) => {
+      const norm = String(w || '').replace(/\s+/g, '');
+      push(w, `${norm[0] || ''}로 시작하는 ${norm.length}글자 낱말이에요. 「${a.title}」 기사에 나와요.`, a.title, 'key');
+    }));
+    return out;
+  }
+
+  /* 교차하는 글자를 골라 가로세로 퍼즐을 자동으로 짠다.
+     첫 낱말을 하나씩 바꿔 가며 가장 많은 낱말이 엮이는 배치를 고른다.
+     같은 방향으로 겹치거나 이어 붙는 배치는 만들지 않는다. */
+  function generatePuzzle(cands) {
+    const MAXW = 6, MAXCOL = 8, MAXROW = 9;
+
+    function buildFrom(seed, pool) {
+      const grid = new Map();       // "r,c" -> 글자
+      const dirs = new Map();       // "r,c" -> Set('A'|'D')
+      const placed = [];
+      const at = (r, c) => grid.get(r + ',' + c);
+      const hasDir = (r, c, dir) => { const s = dirs.get(r + ',' + c); return !!(s && s.has(dir)); };
+      const fits = (word, r, c, dir) => {
+        const dr = dir === 'D' ? 1 : 0, dc = dir === 'A' ? 1 : 0;
+        if (at(r - dr, c - dc)) return -1;
+        if (at(r + dr * word.length, c + dc * word.length)) return -1;
+        let cross = 0;
+        for (let i = 0; i < word.length; i++) {
+          const rr = r + dr * i, cc = c + dc * i;
+          const ch = at(rr, cc);
+          if (ch) {
+            if (ch !== word[i] || hasDir(rr, cc, dir)) return -1;
+            cross++;
+          } else {
+            const p1 = dir === 'A' ? at(rr - 1, cc) : at(rr, cc - 1);
+            const p2 = dir === 'A' ? at(rr + 1, cc) : at(rr, cc + 1);
+            if (p1 || p2) return -1;
+          }
+        }
+        return cross;
+      };
+      const bbox = (extra) => {
+        const rows = [], cols = [];
+        placed.forEach((x) => {
+          rows.push(x.r, x.r + (x.dir === 'D' ? x.w.length - 1 : 0));
+          cols.push(x.c, x.c + (x.dir === 'A' ? x.w.length - 1 : 0));
+        });
+        if (extra) {
+          rows.push(extra.r, extra.r + (extra.dir === 'D' ? extra.word.length - 1 : 0));
+          cols.push(extra.c, extra.c + (extra.dir === 'A' ? extra.word.length - 1 : 0));
+        }
+        return { h: Math.max(...rows) - Math.min(...rows) + 1, w: Math.max(...cols) - Math.min(...cols) + 1 };
+      };
+      const put = (cand, r, c, dir) => {
+        const dr = dir === 'D' ? 1 : 0, dc = dir === 'A' ? 1 : 0;
+        for (let i = 0; i < cand.w.length; i++) {
+          const k = (r + dr * i) + ',' + (c + dc * i);
+          grid.set(k, cand.w[i]);
+          if (!dirs.has(k)) dirs.set(k, new Set());
+          dirs.get(k).add(dir);
+        }
+        placed.push({ ...cand, r, c, dir });
+      };
+      put(seed, 0, 0, 'A');
+      const used = new Set([seed.w]);
+      let guard = 0;
+      while (placed.length < MAXW && guard++ < 120) {
+        let pick = null;
+        for (const cand of pool) {
+          if (used.has(cand.w)) continue;
+          if (placed.some((p) => p.w.includes(cand.w) || cand.w.includes(p.w))) continue;
+          for (const p of placed) {
+            for (let i = 0; i < p.w.length; i++) {
+              const chr = p.w[i];
+              const pr = p.r + (p.dir === 'D' ? i : 0), pc = p.c + (p.dir === 'A' ? i : 0);
+              for (let j = 0; j < cand.w.length; j++) {
+                if (cand.w[j] !== chr) continue;
+                const dir = p.dir === 'A' ? 'D' : 'A';
+                const r = dir === 'D' ? pr - j : pr;
+                const c = dir === 'A' ? pc - j : pc;
+                const cross = fits(cand.w, r, c, dir);
+                if (cross <= 0) continue;
+                const bb = bbox({ r, c, dir, word: cand.w });
+                if (bb.h > MAXROW || bb.w > MAXCOL) continue;
+                const score = cross * 10 - (bb.h + bb.w);
+                if (!pick || score > pick.score) pick = { cand, r, c, dir, score };
+              }
+            }
+          }
+        }
+        if (!pick) break;
+        put(pick.cand, pick.r, pick.c, pick.dir);
+        used.add(pick.cand.w);
+      }
+      const bb = bbox(null);
+      return { placed, area: bb.h * bb.w };
+    }
+
+    const best = (pool) => {
+      let top = null;
+      pool.forEach((seed) => {
+        const res = buildFrom(seed, pool);
+        if (!top || res.placed.length > top.placed.length ||
+            (res.placed.length === top.placed.length && res.area < top.area)) top = res;
+      });
+      return top;
+    };
+
+    const wordOnly = cands.filter((c) => c.kind === 'word');
+    const withKeys = wordOnly.concat(cands.filter((c) => c.kind === 'key'));
+    if (!withKeys.length) return { words: [], given: {} };
+    let top = best(wordOnly.length >= 4 ? wordOnly : withKeys);
+    if (top && top.placed.length < 4 && withKeys.length > wordOnly.length) {
+      const alt = best(withKeys);
+      if (alt && alt.placed.length > top.placed.length) top = alt;
+    }
+    return { words: top ? top.placed : [], given: {} };
+  }
+
+  function buildPuzzle() {
+    const cur = CURATED_PUZZLE[(weekIssue() || {}).iso];
+    if (cur) return { words: cur.words.map((w) => ({ ...w })), given: { ...cur.given } };
+    return generatePuzzle(puzzleCandidates());
+  }
+
+  /* ── 퍼즐 모델 ── */
+  function xwInit() {
+    const st = WKP.xw;
+    st.cells = {}; st.words = []; st.solved = new Set(); st.sel = null; st.active = null;
+    const puz = buildPuzzle();
+    puz.words.forEach((word) => {
+      const keys = [];
+      for (let i = 0; i < word.w.length; i++) {
+        const r = word.r + (word.dir === 'D' ? i : 0);
+        const c = word.c + (word.dir === 'A' ? i : 0);
+        const k = r + '-' + c;
+        if (!st.cells[k]) st.cells[k] = { r, c, ch: word.w[i], num: 0, got: '', ok: false, given: false };
+        st.cells[k].ch = word.w[i];
+        keys.push(k);
+      }
+      st.words.push({ dir: word.dir, w: word.w, r: word.r, c: word.c, clue: word.clue, src: word.src, keys, done: false, n: 0 });
+    });
+    Object.entries(puz.given || {}).forEach(([k, v]) => {
+      if (st.cells[k]) { st.cells[k].got = v; st.cells[k].given = true; st.cells[k].ok = true; }
+    });
+    const cells = Object.values(st.cells);
+    if (!cells.length) return false;
+    st.minR = Math.min(...cells.map((c) => c.r));
+    st.minC = Math.min(...cells.map((c) => c.c));
+    st.rows = Math.max(...cells.map((c) => c.r)) - st.minR + 1;
+    st.cols = Math.max(...cells.map((c) => c.c)) - st.minC + 1;
+    /* 번호: 시작 칸을 왼쪽 위부터 */
+    const starts = [];
+    st.words.forEach((w) => { if (!starts.includes(w.keys[0])) starts.push(w.keys[0]); });
+    starts.sort((a, b) => (st.cells[a].r - st.cells[b].r) || (st.cells[a].c - st.cells[b].c));
+    starts.forEach((k, i) => { st.cells[k].num = i + 1; });
+    st.words.forEach((w) => { w.n = st.cells[w.keys[0]].num; });
+
+    xwRenderGrid();
+    xwRenderClues();
+    xwRenderSolved();
+    st.sel = st.words[0] || null;
+    st.active = st.sel ? st.sel.keys[0] : null;
+    $('#xwProgress').textContent = `0 / ${st.words.length} 낱말`;
+    $('#xwAgain').hidden = true;
+    xwPaint();
+    return true;
+  }
+
+  function xwRenderGrid() {
+    const st = WKP.xw;
+    const grid = $('#xwGrid');
+    const wrap = grid.closest('.xw-grid-wrap');
+    const availW = Math.max(220, (wrap ? wrap.clientWidth : 348) - 8);
+    const availH = Math.max(220, (wrap ? wrap.clientHeight : 540) - 8);
+    const cell = Math.max(34, Math.min(74,
+      Math.floor((availW - 7 * (st.cols - 1)) / st.cols),
+      Math.floor((availH - 7 * (st.rows - 1)) / st.rows)));
+    grid.style.gridTemplateColumns = `repeat(${st.cols}, ${cell}px)`;
+    grid.style.gridAutoRows = `${cell}px`;
+    grid.style.setProperty('--tile-fs', Math.round(cell * 0.4) + 'px');
+    grid.innerHTML = Object.keys(st.cells).map((k) => {
+      const c = st.cells[k];
+      return `<button class="tile" type="button" data-k="${k}" style="grid-row:${c.r - st.minR + 1};grid-column:${c.c - st.minC + 1}"
+        aria-label="${c.num ? c.num + '번 칸. ' : '칸. '}${c.ok ? c.ch : '비어 있음'}">
+        ${c.num ? `<span class="num">${c.num}</span>` : ''}${c.given ? '<span class="spark">✨</span>' : ''}
+        <span class="ch">${c.got || ''}</span><span class="chk">✓</span></button>`;
+    }).join('');
+    $$('.tile', grid).forEach((el) => el.addEventListener('click', () => xwPickCell(el.dataset.k)));
+  }
+
+  function xwWordOfCell(k) {
+    const st = WKP.xw;
+    const alive = st.words.filter((w) => w.keys.includes(k) && !w.done);
+    if (!alive.length) return st.words.find((w) => w.keys.includes(k));
+    return alive.find((w) => w === st.sel) || alive[0];
+  }
+
+  function xwPickCell(k) {
+    const st = WKP.xw;
+    const word = xwWordOfCell(k);
+    st.sel = word;
+    st.active = k;
+    xwPaint();
+  }
+
+  function xwPickWord(word) {
+    const st = WKP.xw;
+    st.sel = word;
+    const empty = word.keys.find((k) => !st.cells[k].got);
+    st.active = empty || word.keys[0];
+    xwPaint();
+  }
+
+  function xwPaint() {
+    const st = WKP.xw;
+    const sel = st.sel;
+    $$('#xwGrid .tile').forEach((el) => {
+      const k = el.dataset.k;
+      const cell = st.cells[k];
+      el.classList.toggle('ok', cell.ok && !cell.given);
+      el.classList.toggle('given', cell.given);
+      el.classList.toggle('word', !!sel && sel.keys.includes(k) && !cell.ok);
+      el.classList.toggle('sel', !!sel && k === st.active);
+      const chEl = el.querySelector('.ch');
+      if (chEl.textContent !== (cell.got || '')) chEl.textContent = cell.got || '';
+    });
+    $$('#weekendView .clue').forEach((el) => {
+      const n = Number(el.dataset.n), dir = el.dataset.dir;
+      const w = st.words.find((x) => x.n === n && x.dir === dir);
+      el.classList.toggle('on', !!sel && sel === w);
+      el.classList.toggle('done', !!w && w.done);
+    });
+    const nowNum = $('#trayNum'), nowLen = $('#trayLen'), leftN = $('#trayLeft');
+    const chips = $('#trayChips'), clueLine = $('#trayClue');
+    if (!sel) {
+      if (nowNum) nowNum.textContent = '';
+      if (nowLen) nowLen.textContent = '낱말을 골라 주세요';
+      if (leftN) leftN.textContent = '';
+      if (clueLine) clueLine.innerHTML = '<b>열쇠</b>왼쪽 열쇠나 격자 칸을 눌러 시작해요.';
+      $('#traySlots').innerHTML = '';
+      chips.innerHTML = '<span class="none">왼쪽 열쇠를 누르거나 격자 칸을 눌러 보세요.</span>';
+      return;
+    }
+    nowNum.textContent = `${sel.n}번 ${sel.dir === 'A' ? '가로' : '세로'}`;
+    nowLen.textContent = sel.done ? '다 풀었어요 ✓' : `${sel.w.length}글자`;
+    const emptyKeys = sel.keys.filter((k) => !st.cells[k].got);
+    leftN.textContent = sel.done ? '' : `${emptyKeys.length}칸 남았어요`;
+    clueLine.innerHTML = `<b>열쇠</b>${esc(sel.clue)}`;
+    xwRenderSlots(sel);
+
+    chips.innerHTML = '';
+    if (sel.done) {
+      chips.innerHTML = '<span class="none">이 낱말은 다 맞혔어요. 다른 열쇠를 골라 볼까요? 🌟</span>';
+      return;
+    }
+    const pool = sel.keys.filter((k) => !st.cells[k].got).map((k) => st.cells[k].ch);
+    pool.sort((a, b) => a.localeCompare(b, 'ko'));
+    if (!pool.length) {
+      chips.innerHTML = '<span class="none">글자를 모두 넣었어요!</span>';
+      return;
+    }
+    pool.forEach((ch) => {
+      const b = el('button', 'chip');
+      b.type = 'button';
+      b.className = 'chip';
+      b.textContent = ch;
+      b.setAttribute('aria-label', `${ch} 글자 넣기`);
+      b.addEventListener('click', () => xwPlace(ch));
+      chips.appendChild(b);
+    });
+  }
+
+  function xwRenderSlots(sel) {
+    const st = WKP.xw;
+    const box = $('#traySlots');
+    box.innerHTML = '';
+    sel.keys.forEach((k, i) => {
+      if (i) box.insertAdjacentHTML('beforeend', '<span class="arrow">·</span>');
+      const cell = st.cells[k];
+      const d = el('div', 'slot');
+      if (cell.given) d.classList.add('given');
+      else if (cell.ok) d.classList.add('ok');
+      if (k === st.active && !cell.got) d.classList.add('on');
+      d.textContent = cell.got || '';
+      box.appendChild(d);
+    });
+  }
+
+  function xwPlace(ch) {
+    const st = WKP.xw;
+    const sel = st.sel;
+    if (!sel || sel.done) return;
+    let target = st.active;
+    if (!target || !sel.keys.includes(target) || st.cells[target].got) {
+      target = sel.keys.find((k) => !st.cells[k].got);
+    }
+    if (!target) { wToast('이 낱말은 다 채웠어요 🙂'); return; }
+    const cell = st.cells[target];
+    const tileEl = document.querySelector(`#xwGrid .tile[data-k="${target}"]`);
+    if (ch === cell.ch) {
+      cell.got = ch; cell.ok = true;
+      if (tileEl) {
+        tileEl.classList.add('ok'); tileEl.classList.remove('wrong');
+        tileEl.querySelector('.ch').textContent = ch;
+      }
+      const next = sel.keys.find((k) => !st.cells[k].got);
+      st.active = next || target;
+      xwCheckWord(sel);
+      xwPaint();
+    } else {
+      if (tileEl) {
+        tileEl.classList.add('wrong');
+        const chEl = tileEl.querySelector('.ch');
+        const before = chEl.textContent;
+        chEl.textContent = ch;
+        setTimeout(() => { tileEl.classList.remove('wrong'); chEl.textContent = before; }, 480);
+      }
+      wToast('음, 다시 한 번 볼까요? 🤔');
+    }
+  }
+
+  function xwCheckWord(word) {
+    const st = WKP.xw;
+    if (word.done) return;
+    if (!word.keys.every((k) => st.cells[k].ok)) return;
+    word.done = true;
+    st.solved.add(word.w);
+    const n = st.solved.size;
+    wToast(`🎉 「${word.w}」 정답! 별 ${n}개`);
+    xwRenderSolved();
+    $('#xwProgress').textContent = `${n} / ${st.words.length} 낱말`;
+    if (n === st.words.length) {
+      $('#xwAgain').hidden = false;
+      $('#doneText').innerHTML = `이번 주 기사 속 낱말 ${st.words.length}개를 모두 맞혔어요.<br>엄마·아빠한테 오늘 푼 낱말을 들려줄까요?`;
+      $('#doneStars').textContent = '⭐️'.repeat(st.words.length);
+      setTimeout(() => $('#doneLayer').classList.add('on'), 620);
+    }
+  }
+
+  function xwRenderSolved() {
+    const st = WKP.xw;
+    const strip = $('#solvedStrip');
+    strip.innerHTML = '';
+    st.words.slice().sort((a, b) => a.n - b.n || (a.dir === 'A' ? -1 : 1)).forEach((w) => {
+      const d = el('div', 'wchip' + (w.done ? ' done' : ''));
+      d.innerHTML = `<span class="st">${w.done ? '★' : '☆'}</span>${w.n}${w.dir === 'A' ? '→' : '↓'}`;
+      strip.appendChild(d);
+    });
+  }
+
+  function xwRenderClues() {
+    const st = WKP.xw;
+    const A = $('#cluesA'), D = $('#cluesD');
+    A.innerHTML = ''; D.innerHTML = '';
+    const sorted = st.words.slice().sort((a, b) => a.n - b.n || (a.dir === 'A' ? -1 : 1));
+    sorted.forEach((w) => {
+      const b = el('button', 'clue' + (w.done ? ' done' : ''));
+      b.type = 'button';
+      b.dataset.n = w.n;
+      b.dataset.dir = w.dir;
+      b.innerHTML = `<span class="n">${w.n}</span><span class="t">${esc(w.clue)} <b>${w.w.length}글자</b><span class="csrc">${esc(w.src)}</span></span>`;
+      b.addEventListener('click', () => xwPickWord(w));
+      (w.dir === 'A' ? A : D).appendChild(b);
+    });
+    $('#cntA').textContent = `${st.words.filter((w) => w.dir === 'A').length}개`;
+    $('#cntD').textContent = `${st.words.filter((w) => w.dir === 'D').length}개`;
+  }
+
+  /* ── 이번 주 1등 뉴스 ── */
+  const STICKERS = ['😲 너무 신기해요', '💡 새로 알았어요', '💛 재미있었어요', '🗣️ 엄마·아빠한테 들려줄래요'];
+
+  function bestRender() {
+    const arts = weekIssue() ? weekIssue().articles : [];
+    const grid = $('#bestGrid');
+    grid.innerHTML = arts.map((a) => {
+      const f = FIELDS[a.field];
+      const img = a.photo && a.photo.src ? a.photo.src : '';
+      return `<button class="ncard" type="button" data-id="${a.id}">
+        <span class="ph"${img ? ` style="background-image:url('${esc(img)}')"` : ''}>
+          <span class="cap">${a.photo ? esc(a.photo.cap || '') : '그림 · 오늘의 신문'}</span></span>
+        <span class="stamp">👑 이번 주 1등!</span>
+        <span class="body">
+          <span class="fld" style="color:${f.color}">${f.emoji} ${f.label}</span>
+          <h3>${esc(a.title)}</h3>
+          <span class="dek">${esc(a.dek)}</span>
+          <span class="src">${esc(a.source)} · ${a.date}</span>
+        </span>
+        <span class="tagline"></span>
+      </button>`;
+    }).join('');
+    $$('#bestGrid .ncard').forEach((c) => c.addEventListener('click', () => bestPick(c.dataset.id)));
+    bestPaint();
+  }
+
+  function bestPick(id) {
+    WKP.best.picked = WKP.best.picked === id ? null : id;
+    const a = byId(id);
+    if (WKP.best.picked && a) wToast(`👑 「${a.title.slice(0, 14)}…」 1등!`);
+    bestPaint();
+  }
+
+  function bestPaint() {
+    const st = WKP.best;
+    $$('#bestGrid .ncard').forEach((card) => {
+      const on = card.dataset.id === st.picked;
+      card.classList.toggle('picked', on);
+      card.classList.toggle('dim', !!st.picked && !on);
+      card.querySelector('.tagline').textContent = on ? (st.sticker || '') : '';
+    });
+    const lab = $('#stickerLab'), btns = $('#stickerBtns'), empty = $('#stickerEmpty'), mine = $('#stickerMine'), cnt = $('#bestCount');
+    if (!st.picked) {
+      lab.innerHTML = '<b>기사를 먼저 골라 주세요</b>고르면 한마디 스티커를 붙일 수 있어요';
+      btns.innerHTML = '';
+      empty.hidden = false; mine.hidden = true;
+      cnt.textContent = '아직 고르지 않았어요';
+      return;
+    }
+    const a = byId(st.picked);
+    lab.innerHTML = `<b>👑 「${esc(a ? a.title : '')}」</b>에 한마디를 붙여 볼까요?`;
+    empty.hidden = true;
+    if (!btns.children.length) {
+      STICKERS.forEach((s) => {
+        const b = el('button', 'sticker');
+        b.type = 'button';
+        b.textContent = s;
+        b.addEventListener('click', () => bestSticker(s));
+        btns.appendChild(b);
+      });
+    }
+    [...btns.children].forEach((b) => b.classList.toggle('on', b.textContent === st.sticker));
+    mine.hidden = !st.sticker;
+    if (st.sticker) {
+      mine.innerHTML = `내 1등 뉴스 · <b>${esc(st.sticker)}</b><br>왜 그랬는지 엄마·아빠한테 한마디 들려줘요`;
+      cnt.textContent = '👑 1편 골랐어요';
+    } else {
+      cnt.textContent = '👑 1편 골랐어요 · 스티커를 골라 보세요';
+    }
+  }
+
+  function bestSticker(k) {
+    WKP.best.sticker = WKP.best.sticker === k ? null : k;
+    bestPaint();
+  }
+
+  /* ── 뉴스 OX 퀴즈 (기사에 ox 가 있으면 그대로, 없으면 퀴즈에서 만든다) ── */
+  function buildOX() {
+    const arts = weekIssue() ? weekIssue().articles : [];
+    const items = [];
+    arts.forEach((a) => {
+      if (a.ox && items.length < 5) {
+        items.push({ field: FIELDS[a.field], q: a.ox.q, a: !!a.ox.a, exp: a.ox.exp || '' });
+      }
+    });
+    if (items.length < 3) {
+      items.length = 0;
+      arts.forEach((a, i) => {
+        if (items.length >= 5) return;
+        const q = a.quiz && a.quiz.content;
+        if (!q) return;
+        const wantTrue = i % 2 === 0;
+        const wrongs = q.options.filter((_, k) => k !== q.answer);
+        const pick = q.options[q.answer];
+        items.push({
+          field: FIELDS[a.field],
+          q: wantTrue ? `“${q.q}”의 답은 ‘${pick}’이에요.` : `“${q.q}”의 답은 ‘${wrongs[0]}’이에요.`,
+          a: wantTrue,
+          exp: q.explain
+        });
+      });
+    }
+    return items;
+  }
+
+  function oxInit() {
+    const st = WKP.ox;
+    st.items = buildOX();
+    st.i = 0; st.answered = false; st.last = null; st.score = 0; st.results = [];
+    $('#oxStars').innerHTML = st.items.map(() => '<span class="s">★</span>').join('');
+    oxRender();
+  }
+
+  function oxRender() {
+    const st = WKP.ox;
+    const main = $('#oxMain');
+    if (!st.items.length) {
+      main.innerHTML = '<div class="ox-final"><div class="big">🌱</div><h3>이번 주는 OX 문제가 없어요</h3><p>다음 주 신문에서 다시 만나요.</p></div>';
+      return;
+    }
+    if (st.i >= st.items.length) { oxRenderFinal(); return; }
+    const q = st.items[st.i];
+    const color = q.field.color;
+    const head = `<div class="ox-top"><span class="qnum">문제 <b>${st.i + 1}</b> / ${st.items.length}</span>
+      <span class="fld" style="color:${color}">${q.field.emoji} ${q.field.label}</span></div>`;
+    if (!st.answered) {
+      main.innerHTML = `${head}
+        <div class="ox-center">
+          <div class="ox-q">
+            <div class="emo">📰</div>
+            <p>${esc(q.q)}</p>
+            <span class="cap">기사를 떠올리며 골라 보세요</span>
+          </div>
+          <div class="ox-btns">
+            <button class="oxbtn o" type="button" data-a="true"><span class="mark-o"></span> 맞아요</button>
+            <button class="oxbtn x" type="button" data-a="false"><span class="mark-x"></span> 아니에요</button>
+          </div>
+        </div>`;
+      $$('#oxMain .oxbtn').forEach((b) => b.addEventListener('click', () => oxAnswer(b.dataset.a === 'true')));
+    } else {
+      const right = st.last && st.last.right;
+      main.innerHTML = `${head}
+        <div class="ox-res">
+          <p class="qrecap"><b>문제</b>${esc(q.q)}</p>
+          <div class="mark">${q.a ? '<span class="bigmark o"></span>' : '<span class="bigmark x"></span>'}</div>
+          <div class="verdict ${right ? 'good' : 'bad'}">${right ? '정답이에요!' : `아쉬워요, 정답은 ${q.a ? '⭕' : '❌'}예요`}</div>
+          <p class="exp">${esc(q.exp)}</p>
+          <div class="nextrow">
+            <button class="ox-next" type="button">${st.i === st.items.length - 1 ? '별을 세어 볼까요 →' : '다음 문제 →'}</button>
+            <span class="ox-starnote">${right ? '⭐ 별 하나를 모았어요' : '해설을 읽고 다음 문제로 가요'}</span>
+          </div>
+        </div>`;
+      main.querySelector('.ox-next').addEventListener('click', oxNext);
+    }
+    oxPaintSide();
+  }
+
+  function oxAnswer(val) {
+    const st = WKP.ox;
+    const q = st.items[st.i];
+    const right = val === q.a;
+    st.answered = true;
+    st.last = { right };
+    st.results[st.i] = right;
+    if (right) st.score++;
+    oxRender();
+    if (right) {
+      const stars = $$('#oxStars .s');
+      const s = stars[st.score - 1];
+      if (s) { s.classList.add('on', 'pop'); setTimeout(() => s.classList.remove('pop'), 600); }
+      wToast(`⭐ 정답! 별 ${st.score}개`);
+    } else {
+      wToast('괜찮아요, 해설을 읽어 봐요 🙂');
+    }
+  }
+
+  function oxNext() {
+    WKP.ox.i++;
+    WKP.ox.answered = false;
+    oxRender();
+  }
+
+  function oxPaintSide() {
+    const st = WKP.ox;
+    const dots = $('#oxDots');
+    dots.innerHTML = st.items.map((q, i) => {
+      const r = st.results[i];
+      const k = r === true ? '✓' : r === false ? '✕' : String(i + 1);
+      return `<div class="dot${r === true ? ' done' : r === false ? ' wrong' : ''}"><span class="k">${k}</span><span>${r === true ? '맞았어요' : r === false ? '틀렸어요' : `문제 ${i + 1}`}</span></div>`;
+    }).join('');
+    $$('#oxStars .s').forEach((s, i) => s.classList.toggle('on', i < st.score));
+  }
+
+  function oxRenderFinal() {
+    const st = WKP.ox;
+    const total = st.items.length;
+    const n = st.score;
+    $('#oxMain').innerHTML = `
+      <div class="ox-top"><span class="qnum">이번 주 OX <b>다 풀었어요</b></span><span class="src">${total}문제 · 별 ${n}개</span></div>
+      <div class="ox-final">
+        <div class="big">${n >= 4 ? '🌟' : n >= 2 ? '😊' : '🌱'}</div>
+        <h3>별을 ${n}개 모았어요!</h3>
+        <p>${n >= 4 ? '이번 주 기사를 아주 잘 읽었네요. 다음 주 신문도 기다려져요!' : n >= 2 ? '절반 넘게 맞혔어요. 틀린 문제는 해설을 다시 읽어 보면 좋아요.' : '하나씩 다시 읽어 보면 금방 늘어요. 다음 주에 또 만나요!'}</p>
+        <div class="stars">${'⭐️'.repeat(n)}${'☆'.repeat(total - n)}</div>
+        <div class="nextrow"><button class="ox-next" type="button" id="oxAgain2">다시 풀기</button></div>
+      </div>`;
+    $('#oxAgain2').addEventListener('click', () => { oxInit(); });
+    oxPaintSide();
+  }
+
+  /* ── 여닫기·탭 ── */
+  function setPane(name) {
+    WKP.pane = name;
+    $$('#wkpTabs .wk-tab').forEach((t) => {
+      const on = t.dataset.view === name;
+      t.classList.toggle('on', on);
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    $$('#weekendView .view').forEach((v) => v.classList.toggle('on', v.id === 'view-' + name));
+  }
+
+  function renderLock() {
+    const ns = $('#wkpLock');
+    const total = weekTotal(), n = weekReadN();
+    const left = total - n;
+    const dayLine = isWeekendDay()
+      ? (left > 0 ? '토·일요일이지만 이번 주 7편을 다 읽어야 열려요.' : '이번 주 7편을 다 읽었어요!')
+      : '주말 놀이터는 토요일과 일요일에 열려요.';
+    const readLine = left > 0 ? `이번 주 ${total}편 중 <b>${left}편</b>이 남았어요.` : `이번 주 ${total}편을 모두 읽었어요.`;
+    ns.innerHTML = `<div class="lock-card">
+      <div class="big">🔒</div>
+      <h3>주말 놀이터는 아직 잠겨 있어요</h3>
+      <p>${dayLine}<br>${readLine}</p>
+      <div class="lock-bar"><i style="width:${total ? Math.round((n / total) * 100) : 0}%"></i></div>
+      <div class="lock-prog">칭찬 도장 <b>${n} / ${total}</b></div>
+      <div class="lock-btns">
+        <button class="ghost" type="button" id="lockBack">신문으로 돌아가기</button>
+      </div>
+      <p class="lock-hint">${left > 0 ? '아직 안 읽은 기사를 읽고 퀴즈까지 풀면 도장이 하나씩 찍혀요.' : '토요일 아침에 다시 열어 볼까요?'}</p>
+    </div>`;
+    const back = $('#lockBack');
+    if (back) back.addEventListener('click', () => { $('#weekendView').hidden = true; });
+  }
+
+  function openWeekend() {
+    const open = weekendOpen() && !LOCK_PARAM;
+    $('#weekendView').hidden = false;
+    $('#wkpLock').hidden = open;
+    $('#wkpBody').hidden = !open;
+    $('#wkpTabs').hidden = !open;
+    $('#wkpLead').innerHTML = open
+      ? `${weekIssue() ? esc(weekIssue().date) : ''} 기사로 노는 세 가지 놀이.<br>읽은 기사를 떠올리며 하나씩 눌러 보세요.`
+      : '이번 주 7편을 다 읽으면 열려요.';
+    if (!open) { renderLock(); return; }
+    if (!WKP.built) {
+      xwInit();
+      bestRender();
+      oxInit();
+      WKP.built = true;
+    }
+    setPane(WKP.pane || 'xw');
+    if (WKP.pane === 'xw') xwPaint();
+  }
+
+  function bindWeekend() {
+    $('#btnWeekend').addEventListener('click', openWeekend);
+    $('#btnCloseWeekend').addEventListener('click', () => { $('#weekendView').hidden = true; });
+    $$('#wkpTabs .wk-tab').forEach((t) => t.addEventListener('click', () => setPane(t.dataset.view)));
+    const xwReset = $('#xwReset');
+    if (xwReset) xwReset.addEventListener('click', () => { $('#doneLayer').classList.remove('on'); xwInit(); });
+    $('#xwAgain').addEventListener('click', () => { $('#doneLayer').classList.remove('on'); xwInit(); });
+    $('#doneClose').addEventListener('click', () => $('#doneLayer').classList.remove('on'));
+    $('#doneAgain').addEventListener('click', () => { $('#doneLayer').classList.remove('on'); xwInit(); });
+    $('#doneLayer').addEventListener('click', (e) => { if (e.target.id === 'doneLayer') $('#doneLayer').classList.remove('on'); });
+  }
+
   /* ── 이벤트 연결 ─────────────────────────────────── */
   $('#btnCloseArt').addEventListener('click', closeArticle);
   $('#btnPrint').innerHTML = `${ICON_PRINT} 인쇄하기`;
@@ -2324,6 +3206,8 @@ ${crowd}
   $('#btnCloseStats').addEventListener('click', closeStats);
   $('#statsReset').addEventListener('click', resetStats);
   $('#statsBack').addEventListener('click', closeStats);
+  $('#btnCloseScrap').addEventListener('click', closeScrap);
+  $('#scrapBack').addEventListener('click', closeScrap);
   $('#scrapMore').addEventListener('click', () => { scrapAll = !scrapAll; renderScraps(); });
   $$('#flowSeg button').forEach((b) => b.addEventListener('click', () => {
     state.flow = b.dataset.flow;
@@ -2333,6 +3217,8 @@ ${crowd}
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     if (!$('#settingsPop').hidden) { closeSettings(); return; }
+    if (!$('#weekendView').hidden) { $('#weekendView').hidden = true; return; }
+    if (!$('#scrapView').hidden) { closeScrap(); return; }
     if (!$('#statsView').hidden) { closeStats(); return; }
     if (!$('#articleView').hidden) { closeArticle(); }
   });
@@ -2393,15 +3279,24 @@ ${crowd}
   });
 
   /* ── 시작 ─────────────────────────────────────────── */
+  const shelfBtn = $('#btnShelf');
+  if (shelfBtn) {
+    if (backToShelf()) shelfBtn.hidden = false;
+    shelfBtn.addEventListener('click', () => {
+      location.href = 'https://psy6742.github.io/reading-calendar/?mode=kid';
+    });
+  }
   renderTop();
   renderFilters();
   renderLead();
   renderGrid();
   renderBriefs();
+  renderWeekBar();
   applySettings();
   bindSettings();
   bindProgress();
   bindIssues();
+  bindWeekend();
   renderPhotoCredit();
   loadWeather();
   loadReading(true);
