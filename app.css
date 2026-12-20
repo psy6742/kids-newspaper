@@ -1861,3 +1861,59 @@ figcaption {
 /* 다음 주 호 미리보기 띠 */
 .mission.preview { background: linear-gradient(90deg, #33608A 0%, #2A4F72 100%); }
 .mission.preview .tag { color: #2A4F72; }
+
+/* ══ v1.4 (2026-12-20): 주말 놀이터 가로세로 퍼즐 — 칸에 직접 입력 · 초성 힌트 · 나온 기사 보기 ══ */
+#weekendView .xw-acts { display:flex; gap:8px; margin-top:10px; }
+#weekendView .xw-hint, #weekendView .xw-art {
+  flex:1; height:44px; border-radius:12px; display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  font-family:var(--sans); font-size:13.5px; font-weight:700; letter-spacing:-.01em; white-space:nowrap;
+  transition:transform .1s, background .12s, box-shadow .12s;
+}
+#weekendView .xw-hint {
+  border:1.5px solid #E0BE78; background:#FFF6E1; color:#7A521A; box-shadow:inset 0 1px 0 rgba(255,255,255,.6);
+}
+#weekendView .xw-hint .sw { width:9px; height:9px; border-radius:50%; background:#C9B48A; flex:none; }
+#weekendView .xw-hint.on {
+  background:linear-gradient(180deg,#F9CF70,#EEB549); border-color:#D49B38; color:#54330A;
+  box-shadow:0 4px 10px rgba(205,148,60,.28), inset 0 1px 0 rgba(255,255,255,.55);
+}
+#weekendView .xw-hint.on .sw { background:#FFF6DF; box-shadow:0 0 0 2px rgba(90,55,8,.28); }
+#weekendView .xw-art {
+  border:1.5px solid #C9D7E6; background:#EEF4FB; color:#31577B;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.6);
+}
+#weekendView .xw-art:hover { background:#E4EFFA; }
+#weekendView .xw-hint:active, #weekendView .xw-art:active { transform:translateY(1px); }
+#weekendView .xw-acts2 { display:flex; margin-top:7px; }
+#weekendView .xw-erase {
+  flex:1; height:34px; border-radius:10px; border:1.5px solid #E4D6BE; background:#FFFDF8; color:#6B5B44;
+  font-size:11.5px; font-weight:700; letter-spacing:-.01em; white-space:nowrap;
+}
+#weekendView .xw-erase:hover { background:#FAF4E6; }
+#weekendView .xw-hintbox {
+  display:none; margin-top:8px; padding:9px 11px 11px; border-radius:14px; background:#FFF9EC;
+  border:1.5px dashed #DDB96D; align-items:center; gap:7px 9px; flex-wrap:wrap;
+}
+#weekendView .xw-hintbox.on { display:flex; }
+#weekendView .xw-hintbox .top { display:flex; align-items:baseline; justify-content:space-between; width:100%; }
+#weekendView .xw-hintbox .lab { font-size:10.5px; font-weight:700; color:#A07C3E; letter-spacing:.02em; }
+#weekendView .xw-hintbox .who { font-size:11px; font-weight:700; color:#8A5A25; }
+#weekendView .xw-hintbox .chs { display:flex; gap:6px; }
+#weekendView .xw-hintbox .chs b {
+  display:grid; place-items:center; width:38px; height:38px; border-radius:10px; background:#FFFDF8;
+  border:1.5px solid #E0C382; color:#6B4520; font-family:var(--serif); font-weight:700; font-size:20px; letter-spacing:0;
+  box-shadow:0 2px 5px rgba(160,120,50,.13);
+}
+#weekendView .xw-hintbox .note { font-size:10.5px; font-weight:600; color:#A08A66; line-height:1.4; flex:1; min-width:60px; word-break:keep-all; }
+#weekendView .tray-body { justify-content:flex-start; gap:8px; overflow:auto; }
+#weekendView .tray-foot { margin-top:7px; padding-top:5px; }
+#xwInput { position:fixed; left:-60px; top:8px; width:1px; height:1px; opacity:.01; border:0; padding:0;
+  font-size:16px; font-family:inherit; background:transparent; color:transparent; caret-color:transparent; z-index:-1; }
+
+@media (max-height:760px) {
+  #weekendView .xw-acts { margin-top:6px; }
+  #weekendView .xw-hint, #weekendView .xw-art { height:38px; font-size:12.5px; }
+  #weekendView .xw-erase { height:30px; font-size:10.5px; }
+  #weekendView .xw-hintbox { padding:7px 9px 8px; margin-top:6px; }
+  #weekendView .xw-hintbox .chs b { width:32px; height:32px; font-size:17px; }
+}

@@ -2521,7 +2521,7 @@ ${crowd}
   const WKP = {
     built: false,
     pane: 'xw',
-    xw: { cells: {}, words: [], sel: null, active: null, solved: new Set(), rows: 1, cols: 1, minR: 0, minC: 0 },
+    xw: { cells: {}, words: [], sel: null, active: null, solved: new Set(), rows: 1, cols: 1, minR: 0, minC: 0, hintOn: false },
     best: { picked: null, sticker: null },
     ox: { items: [], i: 0, answered: false, last: null, score: 0, results: [] }
   };
@@ -2545,16 +2545,17 @@ ${crowd}
     const arts = weekIssue() ? weekIssue().articles : [];
     const out = [];
     const seen = new Set();
-    const push = (w, clue, src, kind) => {
+    const push = (w, clue, src, kind, aid) => {
       const norm = String(w || '').replace(/\s+/g, '');
       if (norm.length < 2 || norm.length > 7 || seen.has(norm)) return;
       seen.add(norm);
-      out.push({ w: norm, raw: String(w), clue, src, kind });
+      /* v1.4: 📰 나온 기사 보기 — 이 낱말이 나온 기사 id 를 함께 기억한다 */
+      out.push({ w: norm, raw: String(w), clue, src, kind, aid: aid || '' });
     };
-    arts.forEach((a) => (a.words || []).forEach((w) => push(w, WORD_DEFS[w] || `${w}의 뜻은 기사에서 찾아볼 수 있어요.`, a.title, 'word')));
+    arts.forEach((a) => (a.words || []).forEach((w) => push(w, WORD_DEFS[w] || `${w}의 뜻은 기사에서 찾아볼 수 있어요.`, a.title, 'word', a.id)));
     arts.forEach((a) => (a.keys || []).forEach((w) => {
       const norm = String(w || '').replace(/\s+/g, '');
-      push(w, `${norm[0] || ''}로 시작하는 ${norm.length}글자 낱말이에요. 「${a.title}」 기사에 나와요.`, a.title, 'key');
+      push(w, `${norm[0] || ''}로 시작하는 ${norm.length}글자 낱말이에요. 「${a.title}」 기사에 나와요.`, a.title, 'key', a.id);
     }));
     return out;
   }
@@ -2689,7 +2690,7 @@ ${crowd}
         st.cells[k].ch = word.w[i];
         keys.push(k);
       }
-      st.words.push({ dir: word.dir, w: word.w, r: word.r, c: word.c, clue: word.clue, src: word.src, keys, done: false, n: 0 });
+      st.words.push({ dir: word.dir, w: word.w, r: word.r, c: word.c, clue: word.clue, src: word.src, keys, done: false, n: 0, aid: word.aid || '' });
     });
     Object.entries(puz.given || {}).forEach(([k, v]) => {
       if (st.cells[k]) { st.cells[k].got = v; st.cells[k].given = true; st.cells[k].ok = true; }
@@ -2711,7 +2712,8 @@ ${crowd}
     xwRenderClues();
     xwRenderSolved();
     st.sel = st.words[0] || null;
-    st.active = st.sel ? st.sel.keys[0] : null;
+    st.active = st.sel ? (st.sel.keys.find((k) => !st.cells[k].got) || st.sel.keys[0]) : null;
+    st.hintOn = false;
     $('#xwProgress').textContent = `0 / ${st.words.length} 낱말`;
     $('#xwAgain').hidden = true;
     xwPaint();
@@ -2753,14 +2755,16 @@ ${crowd}
     st.sel = word;
     st.active = k;
     xwPaint();
+    xwFocusInput();
   }
 
   function xwPickWord(word) {
     const st = WKP.xw;
     st.sel = word;
-    const empty = word.keys.find((k) => !st.cells[k].got);
+    const empty = word.done ? null : word.keys.find((k) => !st.cells[k].got);
     st.active = empty || word.keys[0];
     xwPaint();
+    xwFocusInput();
   }
 
   function xwPaint() {
@@ -2783,14 +2787,14 @@ ${crowd}
       el.classList.toggle('done', !!w && w.done);
     });
     const nowNum = $('#trayNum'), nowLen = $('#trayLen'), leftN = $('#trayLeft');
-    const chips = $('#trayChips'), clueLine = $('#trayClue');
+    const clueLine = $('#trayClue');
+    xwRenderHint(sel);
     if (!sel) {
       if (nowNum) nowNum.textContent = '';
       if (nowLen) nowLen.textContent = '낱말을 골라 주세요';
       if (leftN) leftN.textContent = '';
       if (clueLine) clueLine.innerHTML = '<b>열쇠</b>왼쪽 열쇠나 격자 칸을 눌러 시작해요.';
       $('#traySlots').innerHTML = '';
-      chips.innerHTML = '<span class="none">왼쪽 열쇠를 누르거나 격자 칸을 눌러 보세요.</span>';
       return;
     }
     nowNum.textContent = `${sel.n}번 ${sel.dir === 'A' ? '가로' : '세로'}`;
@@ -2799,27 +2803,27 @@ ${crowd}
     leftN.textContent = sel.done ? '' : `${emptyKeys.length}칸 남았어요`;
     clueLine.innerHTML = `<b>열쇠</b>${esc(sel.clue)}`;
     xwRenderSlots(sel);
+  }
 
-    chips.innerHTML = '';
-    if (sel.done) {
-      chips.innerHTML = '<span class="none">이 낱말은 다 맞혔어요. 다른 열쇠를 골라 볼까요? 🌟</span>';
-      return;
+  /* v1.4: 💡 초성 힌트 — 지금 고른 낱말 답의 첫소리 */
+  const XW_CHO = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+  function xwCho(ch) {
+    const n = ch.charCodeAt(0) - 0xAC00;
+    return (n >= 0 && n < 11172) ? XW_CHO[Math.floor(n / 588)] : ch;
+  }
+  function xwRenderHint(sel) {
+    const st = WKP.xw;
+    const btn = $('#xwHintBtn'), box = $('#xwHintBox');
+    if (btn) {
+      btn.classList.toggle('on', !!st.hintOn);
+      btn.setAttribute('aria-pressed', st.hintOn ? 'true' : 'false');
     }
-    const pool = sel.keys.filter((k) => !st.cells[k].got).map((k) => st.cells[k].ch);
-    pool.sort((a, b) => a.localeCompare(b, 'ko'));
-    if (!pool.length) {
-      chips.innerHTML = '<span class="none">글자를 모두 넣었어요!</span>';
-      return;
-    }
-    pool.forEach((ch) => {
-      const b = el('button', 'chip');
-      b.type = 'button';
-      b.className = 'chip';
-      b.textContent = ch;
-      b.setAttribute('aria-label', `${ch} 글자 넣기`);
-      b.addEventListener('click', () => xwPlace(ch));
-      chips.appendChild(b);
-    });
+    if (!box) return;
+    if (!st.hintOn || !sel) { box.classList.remove('on'); box.innerHTML = ''; return; }
+    const chs = sel.w.split('').map((c) => `<b>${esc(xwCho(c))}</b>`).join('');
+    box.innerHTML = `<div class="top"><span class="lab">💡 초성 힌트</span><span class="who">${sel.n}번 ${sel.dir === 'A' ? '가로' : '세로'} · 답 ${sel.w.length}글자</span></div>`
+      + `<span class="chs">${chs}</span><span class="note">답 글자의 첫소리예요</span>`;
+    box.classList.add('on');
   }
 
   function xwRenderSlots(sel) {
@@ -2841,7 +2845,8 @@ ${crowd}
   function xwPlace(ch) {
     const st = WKP.xw;
     const sel = st.sel;
-    if (!sel || sel.done) return;
+    if (!sel) return;
+    if (sel.done) { wToast('이 낱말은 다 맞혔어요 ✓ · 다른 낱말을 골라 보세요'); return; }
     let target = st.active;
     if (!target || !sel.keys.includes(target) || st.cells[target].got) {
       target = sel.keys.find((k) => !st.cells[k].got);
@@ -2857,7 +2862,8 @@ ${crowd}
       }
       const next = sel.keys.find((k) => !st.cells[k].got);
       st.active = next || target;
-      xwCheckWord(sel);
+      /* 열쇠가 서로 만나는 칸이면 두 낱말이 함께 풀릴 수도 있다 */
+      st.words.forEach((w) => xwCheckWord(w));
       xwPaint();
     } else {
       if (tileEl) {
@@ -2869,6 +2875,125 @@ ${crowd}
       }
       wToast('음, 다시 한 번 볼까요? 🤔');
     }
+  }
+
+  function xwErase() {
+    const st = WKP.xw;
+    const sel = st.sel;
+    if (!sel) return;
+    const ks = sel.keys;
+    let key = st.active, idx = ks.indexOf(key), i;
+    if (idx < 0 || !st.cells[key] || !st.cells[key].got || st.cells[key].given) {
+      for (i = Math.min(idx < 0 ? ks.length - 1 : idx - 1, ks.length - 1); i >= 0; i--) {
+        if (st.cells[ks[i]].got && !st.cells[ks[i]].given) { key = ks[i]; break; }
+      }
+    }
+    if (key && st.cells[key] && st.cells[key].got && !st.cells[key].given) {
+      st.cells[key].got = ''; st.cells[key].ok = false;
+      if (sel.done) { sel.done = false; st.solved.delete(sel.w); xwRenderSolved(); }
+      /* 이 칸을 쓰던 다른 낱말도 풀림 표시를 되돌린다 */
+      st.words.forEach((w) => {
+        if (w.done && w.keys.includes(key) && !w.keys.every((k) => st.cells[k].ok)) {
+          w.done = false; st.solved.delete(w.w);
+        }
+      });
+      xwRenderSolved();
+      $('#xwProgress').textContent = `${st.solved.size} / ${st.words.length} 낱말`;
+      $('#xwAgain').hidden = st.solved.size === 0;
+      st.active = key;
+      xwPaint();
+      xwFocusInput();
+    }
+  }
+  function xwMove(delta) {
+    const st = WKP.xw;
+    const sel = st.sel;
+    if (!sel) return;
+    const ks = sel.keys;
+    let idx = ks.indexOf(st.active);
+    if (idx < 0) idx = 0;
+    let j = idx + delta;
+    while (j >= 0 && j < ks.length && st.cells[ks[j]].got) j += delta;
+    if (j < 0 || j >= ks.length) j = Math.max(0, Math.min(ks.length - 1, idx + delta));
+    st.active = ks[j];
+    xwPaint();
+    xwFocusInput();
+  }
+  /* v1.4: 📰 나온 기사 보기 — 이 열쇠 낱말이 나온 기사를 찾아 바로 펼친다 */
+  function xwArticleFor(w) {
+    if (!w) return null;
+    const it = weekIssue();
+    const arts = it ? it.articles : [];
+    if (w.aid) { const hit = byId(w.aid); if (hit) return hit; }
+    const norm = (x) => String(x == null ? '' : x).replace(/<[^>]+>/g, ' ').replace(/\s+/g, '').toLowerCase();
+    const tw = norm(w.w);
+    const srcTokens = String(w.src || '').split(/\s+/).map(norm).filter((x) => x.length >= 2);
+    let best = null, bestScore = 0;
+    arts.forEach((a) => {
+      const title = norm(a.title), dek = norm(a.dek);
+      const body = norm(Array.isArray(a.body) ? a.body.join(' ') : (a.body || ''));
+      const why = norm(a.why || '');
+      const wordsTxt = norm((a.words || []).join('')), keysTxt = norm((a.keys || []).join(''));
+      let sc = 0;
+      if (tw) {
+        if (title.includes(tw)) sc = Math.max(sc, 12);
+        if (wordsTxt.includes(tw)) sc = Math.max(sc, 10);
+        if (keysTxt.includes(tw)) sc = Math.max(sc, 9);
+        if (dek.includes(tw)) sc = Math.max(sc, 8);
+        if (body.includes(tw) || why.includes(tw)) sc = Math.max(sc, 6);
+      }
+      srcTokens.forEach((tk) => {
+        if (title.includes(tk)) sc = Math.max(sc, 7);
+        else if (dek.includes(tk) || body.includes(tk) || wordsTxt.includes(tk) || keysTxt.includes(tk)) sc = Math.max(sc, 5);
+      });
+      if (sc > bestScore) { bestScore = sc; best = a; }
+    });
+    return best;
+  }
+  function xwOpenArticle() {
+    const st = WKP.xw;
+    const a = xwArticleFor(st.sel);
+    if (!a) { wToast('이 낱말이 나온 기사를 찾지 못했어요'); return; }
+    xwBlurInput();
+    $('#weekendView').hidden = true;
+    openArticle(a.id);
+  }
+  /* 칸에 직접 쓰는 진짜 입력칸 — 아이패드 사파리에서도 키보드가 뜬다 */
+  let xwComposing = false;
+  function xwFocusInput() {
+    const inp = $('#xwInput');
+    if (!inp) return;
+    try { inp.focus({ preventScroll: true }); } catch (e) { try { inp.focus(); } catch (e2) {} }
+  }
+  function xwBlurInput() {
+    const inp = $('#xwInput');
+    if (!inp) return;
+    try { inp.blur(); } catch (e) {}
+    inp.value = '';
+  }
+  function bindXwInput() {
+    const inp = $('#xwInput');
+    if (!inp || inp.__bound) return;
+    inp.__bound = true;
+    inp.addEventListener('compositionstart', () => { xwComposing = true; });
+    inp.addEventListener('compositionend', () => {
+      xwComposing = false;
+      const v = inp.value; inp.value = '';
+      if (v) { const ch = v.slice(-1); if (ch >= '가' && ch <= '힣') xwPlace(ch); }
+    });
+    inp.addEventListener('input', (e) => {
+      if (xwComposing || e.isComposing) return;
+      const v = inp.value; if (!v) return;
+      const ch = v.slice(-1); inp.value = '';
+      if (ch >= '가' && ch <= '힣') xwPlace(ch);
+    });
+    inp.addEventListener('keydown', (e) => {
+      if (e.isComposing || xwComposing) return;
+      if (e.key === 'Backspace') { e.preventDefault(); xwErase(); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); xwMove(-1); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); xwMove(1); }
+      else if (e.key === 'Escape') { xwBlurInput(); }
+    });
   }
 
   function xwCheckWord(word) {
@@ -3130,6 +3255,7 @@ ${crowd}
 
   /* ── 여닫기·탭 ── */
   function setPane(name) {
+    if (WKP.pane !== name) xwBlurInput();
     WKP.pane = name;
     $$('#wkpTabs .wk-tab').forEach((t) => {
       const on = t.dataset.view === name;
@@ -3184,7 +3310,19 @@ ${crowd}
 
   function bindWeekend() {
     $('#btnWeekend').addEventListener('click', openWeekend);
-    $('#btnCloseWeekend').addEventListener('click', () => { $('#weekendView').hidden = true; });
+    $('#btnCloseWeekend').addEventListener('click', () => { xwBlurInput(); $('#weekendView').hidden = true; });
+    bindXwInput();
+    const hintBtn = $('#xwHintBtn');
+    if (hintBtn) hintBtn.addEventListener('click', () => {
+      const st = WKP.xw;
+      st.hintOn = !st.hintOn;
+      xwPaint();
+      xwFocusInput();
+    });
+    const eraseBtn = $('#xwEraseBtn');
+    if (eraseBtn) eraseBtn.addEventListener('click', () => xwErase());
+    const artBtn = $('#xwArticleBtn');
+    if (artBtn) artBtn.addEventListener('click', () => xwOpenArticle());
     $$('#wkpTabs .wk-tab').forEach((t) => t.addEventListener('click', () => setPane(t.dataset.view)));
     const xwReset = $('#xwReset');
     if (xwReset) xwReset.addEventListener('click', () => { $('#doneLayer').classList.remove('on'); xwInit(); });
@@ -3217,7 +3355,7 @@ ${crowd}
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     if (!$('#settingsPop').hidden) { closeSettings(); return; }
-    if (!$('#weekendView').hidden) { $('#weekendView').hidden = true; return; }
+    if (!$('#weekendView').hidden) { xwBlurInput(); $('#weekendView').hidden = true; return; }
     if (!$('#scrapView').hidden) { closeScrap(); return; }
     if (!$('#statsView').hidden) { closeStats(); return; }
     if (!$('#articleView').hidden) { closeArticle(); }

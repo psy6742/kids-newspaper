@@ -6,7 +6,7 @@
 <title>오늘의 신문 — 어린이 주간 신문</title>
 <meta name="description" content="여섯 살 눈높이로 다시 쓴 실제 뉴스 7편과 1분 퀴즈. 일주일에 7편을 읽고 칭찬 도장을 모으면 주말 놀이터가 열리는 어린이 시사 신문.">
 <meta name="theme-color" content="#F7F3EA">
-<meta name="app-version" content="1.3">
+<meta name="app-version" content="1.4">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="오늘의 신문">
@@ -350,15 +350,24 @@
               </div>
               <p class="tray-clue" id="trayClue"></p>
               <div class="slots" id="traySlots"></div>
-              <div class="chips" id="trayChips"></div>
+              <div class="chips" id="trayChips" hidden></div>
+              <div class="xw-acts">
+                <button class="xw-hint" type="button" id="xwHintBtn" aria-pressed="false"><span class="sw" aria-hidden="true"></span>💡 초성 힌트</button>
+                <button class="xw-art" type="button" id="xwArticleBtn">📰 나온 기사 보기</button>
+              </div>
+              <div class="xw-acts2">
+                <button class="xw-erase" type="button" id="xwEraseBtn">⌫ 한 칸 지우기</button>
+              </div>
+              <div class="xw-hintbox" id="xwHintBox" aria-live="polite"></div>
             </div>
             <div class="tray-foot">
-              <span>👆 <b>칸을 누르고</b> 글자를 톡</span>
+              <span>👆 <b>칸을 누르고</b> 키보드로 한 글자씩</span>
               <span>✓ <b>맞으면 초록색</b>으로 바뀌어요</span>
             </div>
           </div>
         </div>
       </div>
+      <input id="xwInput" type="text" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="칸에 쓸 글자">
     </section>
 
     <!-- ══════ 2. 이번 주 1등 뉴스 ══════ -->
